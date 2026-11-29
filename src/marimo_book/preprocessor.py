@@ -33,10 +33,11 @@ from functools import cache
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
+from typing import Any
 
 import yaml
 
-from .api_docs import count_pages, resolve_search_paths, stage_api_docs
+from .api_docs import count_pages, resolve_inventories, resolve_search_paths, stage_api_docs
 from .assignments import resolve_assignment
 from .blog import (
     author_id,
@@ -1046,9 +1047,12 @@ class Preprocessor:
         # Absolute source-search dirs handed to the mkdocstrings plugin;
         # stays empty when no api_docs.paths are configured (import-only).
         api_paths: list[str] = []
+        # Inventories with book-relative paths made file:// URLs.
+        api_inventories: list[str | dict[str, Any]] | None = None
         if self.book.api_docs.enabled:
             resolved = resolve_search_paths(self.book.api_docs, self.book_dir)
             api_paths = [str(p) for p in resolved]
+            api_inventories = resolve_inventories(self.book.api_docs, self.book_dir)
             api_nav = stage_api_docs(self.book.api_docs, search_paths=resolved, docs_dir=docs_dir)
             nav.extend(api_nav)
             report.pages += count_pages(api_nav)
@@ -1064,6 +1068,7 @@ class Preprocessor:
             extra_css=shell_extra_css() if use_workbench else None,
             extra_javascript=shell_extra_javascript(_versioned) if use_workbench else None,
             api_paths=api_paths or None,
+            api_inventories=api_inventories,
         )
 
         return report

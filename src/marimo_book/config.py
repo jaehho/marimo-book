@@ -196,6 +196,23 @@ class Analytics(BaseModel):
     property: str | None = None
 
 
+class Inventory(BaseModel):
+    """An ``objects.inv`` in the mapping form mkdocstrings takes.
+
+    ``url`` is a URL, or a path relative to the book root for an inventory
+    kept beside the book. ``base_url`` is the URL the inventory's entries
+    are relative to; mkdocstrings defaults it to the folder of ``url``,
+    which is wrong for a local file. ``domains`` filters the entries
+    (mkdocstrings' default: ``["py"]``).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str
+    base_url: str | None = None
+    domains: list[str] | None = None
+
+
 class ApiDocs(BaseModel):
     """Opt-in auto-generated Python API reference.
 
@@ -223,8 +240,10 @@ class ApiDocs(BaseModel):
     # Passthrough to the mkdocstrings python handler ``options`` block;
     # merged on top of marimo-book's defaults (user wins).
     options: dict[str, Any] = Field(default_factory=dict)
-    # objects.inv URLs for cross-links to other libraries' docs.
-    inventories: list[str] = Field(default_factory=list)
+    # objects.inv URLs for cross-links to other libraries' docs, or
+    # mappings (``url``, ``base_url``, ``domains``) as mkdocstrings takes
+    # them. A ``url`` without a scheme is a path relative to the book root.
+    inventories: list[str | Inventory] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _require_packages(self) -> ApiDocs:

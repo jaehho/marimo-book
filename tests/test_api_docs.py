@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from marimo_book.api_docs import resolve_search_paths, stage_api_docs
-from marimo_book.config import ApiDocs, Book
+from marimo_book.api_docs import resolve_inventories, resolve_search_paths, stage_api_docs
+from marimo_book.config import ApiDocs, Book, Inventory
 from marimo_book.preprocessor import Preprocessor
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -265,6 +265,59 @@ def test_mkdocstrings_inventories_passthrough(tmp_path):
         if isinstance(p, dict) and "mkdocstrings" in p
     )
     assert "inventories" not in handler2
+
+
+def test_mkdocstrings_inventory_mapping_passthrough(tmp_path):
+    from marimo_book.shell import _build_config
+
+    book = _book_with_api(
+        inventories=[
+            "https://docs.python.org/3/objects.inv",
+            {"url": "https://example.org/extra.inv", "base_url": "https://docs.example.org/"},
+        ]
+    )
+    cfg = _build_config(
+        book,
+        docs_dir=tmp_path / "docs",
+        site_dir=tmp_path / "site",
+        nav=[],
+        extra_css=[],
+        extra_javascript=[],
+    )
+    handler = next(
+        p["mkdocstrings"]["handlers"]["python"]
+        for p in cfg["plugins"]
+        if isinstance(p, dict) and "mkdocstrings" in p
+    )
+    # Unset keys (``domains``) are left to mkdocstrings' defaults.
+    assert handler["inventories"] == [
+        "https://docs.python.org/3/objects.inv",
+        {"url": "https://example.org/extra.inv", "base_url": "https://docs.example.org/"},
+    ]
+
+
+def test_resolve_inventories_makes_book_relative_paths_file_urls(tmp_path):
+    cfg = ApiDocs(
+        enabled=True,
+        packages=["mypkg"],
+        inventories=[
+            "https://docs.python.org/3/objects.inv",
+            Inventory(url="inv/extra.inv", base_url="https://docs.example.org/", domains=["py"]),
+        ],
+    )
+    assert resolve_inventories(cfg, tmp_path) == [
+        "https://docs.python.org/3/objects.inv",
+        {
+            "url": (tmp_path / "inv" / "extra.inv").resolve().as_uri(),
+            "base_url": "https://docs.example.org/",
+            "domains": ["py"],
+        },
+    ]
+
+
+def test_inventory_mapping_rejects_unknown_keys():
+    with pytest.raises(ValueError, match="base"):
+        ApiDocs(enabled=True, packages=["mypkg"], inventories=[{"url": "x.inv", "base": "y"}])
 
 
 def test_preprocessor_stages_api_section(tmp_path):
