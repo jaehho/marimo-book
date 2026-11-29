@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`api_docs.inventories` takes mkdocstrings' mapping form.** An entry may
+  be `{url, base_url, domains}` as well as a URL, and a `url` without a
+  scheme is a path relative to the book root (passed to mkdocstrings as a
+  `file://` URL). A local inventory with a `base_url` fills in entries a
+  library's own `objects.inv` lacks.
+
 ## [0.1.48] — 2026-10-02
 
 ### Changed

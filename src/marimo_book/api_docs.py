@@ -12,8 +12,9 @@ Only the plugin block in :mod:`marimo_book.shell` is mkdocs-specific.
 from __future__ import annotations
 
 import fnmatch
+import urllib.parse
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .config import ApiDocs
 
@@ -24,6 +25,28 @@ if TYPE_CHECKING:  # pragma: no cover
 def resolve_search_paths(cfg: ApiDocs, book_root: Path) -> list[Path]:
     """Resolve ``cfg.paths`` to absolute dirs relative to the book root."""
     return [(book_root / p).resolve() for p in cfg.paths]
+
+
+def resolve_inventories(cfg: ApiDocs, book_root: Path) -> list[str | dict[str, Any]]:
+    """Return ``cfg.inventories`` in the form mkdocstrings takes.
+
+    A mapping becomes a dict without its unset keys. A ``url`` without a
+    scheme is a path relative to the book root, and becomes a ``file://``
+    URL, which mkdocstrings downloads like any other.
+    """
+
+    def url_of(url: str) -> str:
+        if urllib.parse.urlsplit(url).scheme:
+            return url
+        return (book_root / url).resolve().as_uri()
+
+    out: list[str | dict[str, Any]] = []
+    for entry in cfg.inventories:
+        if isinstance(entry, str):
+            out.append(url_of(entry))
+        else:
+            out.append({**entry.model_dump(exclude_none=True), "url": url_of(entry.url)})
+    return out
 
 
 def stage_api_docs(cfg: ApiDocs, *, search_paths: list[Path], docs_dir: Path) -> list[dict | str]:

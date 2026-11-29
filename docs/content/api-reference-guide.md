@@ -46,11 +46,19 @@ api_docs:
   exclude: ["mypkg.tests*"]        # skip modules by dotted-path glob
   inventories:                     # cross-link to other libraries' docs
     - "https://docs.python.org/3/objects.inv"
+    - url: extra.inv                 # a file beside book.yml...
+      base_url: "https://docs.example.org/"  # ...whose entries live here
   options:
     members_order: source
     show_root_full_path: false
     merge_init_into_class: true
 ```
+
+An inventory is a URL, or a mapping in the form mkdocstrings takes (`url`,
+`base_url`, `domains`). A `url` without a scheme is a path relative to the book
+root. Set `base_url` for a local file: its entries are relative to the library's
+docs, not to the file. That covers a library whose own `objects.inv` lacks
+entries you link to.
 
 marimo-book's defaults (`show_source`, `show_root_heading`,
 `show_submodules: false`, plus your `docstring_style`) are merged first; your

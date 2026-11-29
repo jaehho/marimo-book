@@ -53,6 +53,7 @@ def emit_mkdocs_yml(
     extra_css: list[str] | None = None,
     extra_javascript: list[str] | None = None,
     api_paths: list[str] | None = None,
+    api_inventories: list[str | dict[str, Any]] | None = None,
 ) -> None:
     """Write ``mkdocs.yml`` derived from ``book``."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -64,6 +65,7 @@ def emit_mkdocs_yml(
         extra_css=extra_css or [],
         extra_javascript=extra_javascript or [],
         api_paths=api_paths,
+        api_inventories=api_inventories,
     )
     with out_path.open("w", encoding="utf-8") as f:
         yaml.safe_dump(config, f, sort_keys=False, default_flow_style=False)
@@ -78,6 +80,7 @@ def _build_config(
     extra_css: list[str],
     extra_javascript: list[str],
     api_paths: list[str] | None = None,
+    api_inventories: list[str | dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     cfg: dict[str, Any] = {
         "site_name": book.title,
@@ -222,8 +225,18 @@ def _build_config(
         # kept outside ``options`` on purpose.
         if api_paths:
             python_handler["paths"] = list(api_paths)
-        if book.api_docs.inventories:
-            python_handler["inventories"] = list(book.api_docs.inventories)
+        # The preprocessor hands them resolved (``resolve_inventories``),
+        # as it does ``paths``; otherwise they pass through as written.
+        inventories = (
+            api_inventories
+            if api_inventories is not None
+            else [
+                i if isinstance(i, str) else i.model_dump(exclude_none=True)
+                for i in book.api_docs.inventories
+            ]
+        )
+        if inventories:
+            python_handler["inventories"] = list(inventories)
         plugins.append({"mkdocstrings": {"handlers": {"python": python_handler}}})
     cfg["plugins"] = plugins
 
