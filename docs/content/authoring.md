@@ -176,6 +176,15 @@ spaces become hyphens, punctuation stripped. Renders as: Jump to
 [Back to top](#authoring-content).
 ```
 
+**Notebook → notebook, as marimo links them.** marimo opens another
+notebook from a link such as `[the data](?file=area/data.py#cells)`, the
+path read from the folder its server serves (`marimo edit <folder>`). The
+book turns each such link into a link to that notebook's page when the
+page is in the TOC. Name the served folder in `book.yml` as
+`file_query_root` (`content/notebooks`, say) and the book reads the path
+from there too, so one link works in the editor and on the site; unset,
+the book reads it from the folder of the page that holds it.
+
 **Resolve by heading text (opt-in).** With `cross_references: true` in
 `book.yml`, you can write `[Heading text][]` and it resolves to whatever
 page has that heading — the MkDocs equivalent of MyST's `{ref}`. Useful

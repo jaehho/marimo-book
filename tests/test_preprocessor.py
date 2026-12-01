@@ -134,6 +134,34 @@ def test_first_toc_entry_promoted_to_index(tmp_path: Path) -> None:
     assert "intro.md" not in mkdocs["nav"]
 
 
+def test_file_query_root_resolves_links_from_that_folder(tmp_path: Path) -> None:
+    """A ``?file=`` path reads from ``file_query_root``, as marimo reads it
+    from the folder it serves, and becomes a link relative to the page."""
+    topic = tmp_path / "content" / "notebooks" / "area" / "topic"
+    topic.mkdir(parents=True)
+    (tmp_path / "content" / "intro.md").write_text("# Intro\n", encoding="utf-8")
+    (topic.parent / "data.md").write_text("# Data\n", encoding="utf-8")
+    (topic / "topic.md").write_text(
+        "# Topic\n\nSee [the data](?file=area/data.py#cells).\n", encoding="utf-8"
+    )
+    book = Book.model_validate(
+        {
+            "title": "Test",
+            "file_query_root": "content/notebooks",
+            "toc": [
+                {"file": "content/intro.md"},
+                {"file": "content/notebooks/area/data.md"},
+                {"file": "content/notebooks/area/topic/topic.md"},
+            ],
+        }
+    )
+    out_dir = tmp_path / "_site_src"
+    Preprocessor(book, book_dir=tmp_path).build(out_dir=out_dir)
+
+    staged = out_dir / "docs" / "notebooks" / "area" / "topic" / "topic.md"
+    assert "[the data](../data.md#cells)" in staged.read_text(encoding="utf-8")
+
+
 def test_empty_section_silently_skipped_in_nav(tmp_path: Path) -> None:
     """An empty section (no children) shouldn't crash and shouldn't render."""
     _minimal_book(tmp_path)

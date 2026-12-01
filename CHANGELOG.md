@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scheme is a path relative to the book root (passed to mkdocstrings as a
   `file://` URL). A local inventory with a `base_url` fills in entries a
   library's own `objects.inv` lacks.
+- **`file_query_root` names the folder `?file=` links resolve from.** marimo
+  resolves `[text](?file=path.py)` against the folder its server serves; with
+  that folder named in `book.yml`, the book resolves the path from it too and
+  writes the page link relative to the page, so one link works in
+  `marimo edit <folder>` and on the site.
+
+### Fixed
+
+- **An HTML `href="?file=…#fragment"` becomes a page link too.** Only the
+  Markdown form kept its fragment; the HTML form was left as a query string.
 
 ## [0.1.48] — 2026-10-02
 

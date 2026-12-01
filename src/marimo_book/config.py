@@ -665,6 +665,14 @@ class Book(BaseModel):
     # ``pip install marimo-book[autorefs]``.
     cross_references: bool = False
 
+    # The folder, relative to the book root, that ``[text](?file=path.py)``
+    # links resolve from. marimo resolves ``?file=`` against the folder its
+    # server serves (``marimo edit <folder>``), so a book whose notebooks link
+    # to each other that way names that folder here, and each link becomes a
+    # page link relative to the page that holds it. Unset, a ``?file=`` path
+    # resolves from the folder of that page.
+    file_query_root: Path | None = None
+
     # When true, the preprocessor copies ``CHANGELOG.md`` from the book
     # root into the staged docs tree and appends a ``Changelog`` entry
     # to the nav. Lets you maintain a single CHANGELOG.md at the repo

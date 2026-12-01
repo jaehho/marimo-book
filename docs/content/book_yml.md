@@ -70,6 +70,11 @@ check_external_links: false
 # marimo-book — no extra install needed; just flip this flag).
 cross_references: false
 
+# The folder that marimo's [text](?file=path.py) notebook links resolve
+# from: the folder `marimo edit <folder>` serves. Unset, a ?file= path
+# resolves from the folder of the page that holds it.
+file_query_root: content/notebooks
+
 # Auto-include CHANGELOG.md from the book root as a "Changelog" page
 # in the nav. No-op if no CHANGELOG.md exists at the book root.
 include_changelog: false
