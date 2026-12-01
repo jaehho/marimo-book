@@ -94,6 +94,7 @@ def test_export_command_uses_runner_and_sandbox_wraps_with_uv(tmp_path: Path) ->
     )
     cleanup()
     assert cmd[1] == str(_EXPORT_RUNNER) and "--models" in cmd
+    assert cmd[cmd.index("--sort") + 1] == "top-down"
     assert _EXPORT_RUNNER.is_file()
 
     if shutil.which("uv") is None:
@@ -121,6 +122,7 @@ def test_export_command_uses_runner_and_sandbox_wraps_with_uv(tmp_path: Path) ->
     )
     cleanup()
     assert cmd[1:5] == ["-m", "marimo", "export", "ipynb"] and "--sandbox" not in cmd
+    assert cmd[cmd.index("--sort") + 1] == "top-down"
     cmd, cleanup = _export_command(
         nb, tmp_path / "o.ipynb", tmp_path / "m.json", include_outputs=False, sandbox=True
     )
