@@ -10,7 +10,9 @@ Three small fixes that pay off across the whole book:
   ``[text](Foo.md)`` when ``Foo.md`` exists among the staged pages.
   ``?file=`` opens a notebook in the marimo app and is inert on a
   static page. Given ``file_query_root``, the path resolves from that
-  folder, as marimo resolves it from the folder its server serves.
+  folder, as marimo resolves it from the folder its server serves. An
+  ``href="?file=..."`` in HTML becomes the page's URL instead, since
+  mkdocs turns a ``.md`` path into a URL only in a Markdown link.
 - ``rewrite_parent_image_paths`` rewrites ``(../images/...)`` → ``(images/...)``
   when a content file originally at ``content/foo.md`` referenced
   ``../images/bar.pdf`` to reach a sibling at repo-root ``images/bar.pdf``.
@@ -87,6 +89,16 @@ _FILE_QUERY_HTML_RE = re.compile(
 )
 
 
+def _page_url(md_path: str) -> str:
+    """The directory URL mkdocs serves the page at ``md_path`` (a path under
+    ``docs/``) from, rooted at ``/``: ``a/b.md`` is ``/a/b/`` and
+    ``a/index.md`` is ``/a/`` (``use_directory_urls`` is mkdocs' default)."""
+    stem = posixpath.splitext(md_path)[0]
+    if posixpath.basename(stem) == "index":
+        stem = posixpath.dirname(stem)
+    return posixpath.join("/", stem, "")
+
+
 def rewrite_file_query_links(
     markdown: str,
     md_basenames: set[str],
@@ -107,6 +119,12 @@ def rewrite_file_query_links(
     relative to the page, so ``?file=area/data.py`` on
     ``notebooks/area/topic/topic.md`` with root ``notebooks`` becomes
     ``../data.md``.
+
+    mkdocs leaves an ``href`` in HTML as written, so the HTML form
+    (``<a href="?file=...">``, which a cell with interpolated Markdown
+    renders) gets the target page's URL relative to this page's URL
+    instead: ``../../data/`` in the example above. Without ``page`` the
+    page is taken to be the book's index.
     """
 
     def page_link(path: str) -> str:
@@ -115,6 +133,16 @@ def rewrite_file_query_links(
         # Anchored at "/" so relpath never consults the working directory.
         target = posixpath.join("/", file_query_root, path + ".md")
         return posixpath.relpath(target, posixpath.join("/", posixpath.dirname(page)))
+
+    def page_url(path: str) -> str:
+        holder = page or "index.md"
+        if file_query_root is not None and page is not None:
+            folder = file_query_root
+        else:
+            folder = posixpath.dirname(holder)
+        target = posixpath.normpath(posixpath.join(folder, path + ".md"))
+        url = posixpath.relpath(_page_url(target), _page_url(holder))
+        return "./" if url == "." else url + "/"
 
     def sub(match: re.Match) -> str:
         path = match.group("path")
@@ -128,7 +156,7 @@ def rewrite_file_query_links(
         stem = path.rsplit("/", 1)[-1]
         if stem not in md_basenames:
             return match.group(0)
-        return match.group("prefix") + page_link(path)
+        return match.group("prefix") + page_url(path)
 
     markdown = _FILE_QUERY_MD_RE.sub(sub, markdown)
     return _FILE_QUERY_HTML_RE.sub(sub_html, markdown)
