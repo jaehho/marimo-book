@@ -78,7 +78,7 @@ def test_absolute_url_file_query_left_alone() -> None:
 def test_file_query_html_href_rewritten() -> None:
     md = '<a href="?file=next.py"><code>next</code></a>'
     out = rewrite_file_query_links(md, {"next"})
-    assert out == '<a href="next.md"><code>next</code></a>'
+    assert out == '<a href="next/"><code>next</code></a>'
 
 
 def test_file_query_link_resolves_from_root() -> None:
@@ -94,7 +94,15 @@ def test_file_query_html_href_resolves_from_root() -> None:
     out = rewrite_file_query_links(
         md, {"data"}, page="notebooks/area/topic/a.md", file_query_root="notebooks"
     )
-    assert out == '<a href="../data.md#cells">data</a>'
+    assert out == '<a href="../../data/#cells">data</a>'
+
+
+def test_file_query_html_href_from_and_to_an_index_page() -> None:
+    md = '<a href="?file=area/index.py">area</a> <a href="?file=area/data.py">data</a>'
+    out = rewrite_file_query_links(
+        md, {"index", "data"}, page="notebooks/area/index.md", file_query_root="notebooks"
+    )
+    assert out == '<a href="./">area</a> <a href="data/">data</a>'
 
 
 def test_file_query_root_at_docs_top() -> None:
