@@ -114,7 +114,13 @@ def frontend_config() -> dict:
     """
     from marimo._config.config import DEFAULT_CONFIG
 
-    cfg = json.loads(json.dumps(DEFAULT_CONFIG))  # deep copy of a plain dict
+    # marimo 0.26 made the defaults a MarimoConfig object, which its own
+    # page template serializes with to_dict(); 0.24 and 0.25 give a dict.
+    if hasattr(DEFAULT_CONFIG, "to_dict"):
+        defaults = DEFAULT_CONFIG.to_dict()
+    else:
+        defaults = DEFAULT_CONFIG
+    cfg = json.loads(json.dumps(defaults))  # deep copy of a plain dict
     cfg.setdefault("save", {}).update(
         {"autosave": "after_delay", "autosave_delay": 1000, "format_on_save": False}
     )
