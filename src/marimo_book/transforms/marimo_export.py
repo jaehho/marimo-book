@@ -190,6 +190,11 @@ def export_notebook(
 
 
 _EXPORT_RUNNER = Path(__file__).resolve().parent.parent / "_export_runner.py"
+# A page shows the cells in the order of the notebook's file, as marimo's
+# own app view does; marimo's ipynb export defaults to topological order,
+# which moves every cell after the cells it reads, so a result written
+# above its data cells would land below them.
+PAGE_ORDER = "top-down"
 
 
 def _require_uv() -> str:
@@ -237,7 +242,17 @@ def _export_command(
     callback removes it.
     """
     if not include_outputs:
-        cmd = [sys.executable, "-m", "marimo", "export", "ipynb", str(py_path), "--force"]
+        cmd = [
+            sys.executable,
+            "-m",
+            "marimo",
+            "export",
+            "ipynb",
+            str(py_path),
+            "--force",
+            "--sort",
+            PAGE_ORDER,
+        ]
         if sandbox:
             cmd.append("--sandbox")
         cmd.extend(["-o", str(tmp_out)])
@@ -250,6 +265,8 @@ def _export_command(
         str(tmp_out),
         "--models",
         str(tmp_models),
+        "--sort",
+        PAGE_ORDER,
     ]
     if tmp_states is not None:
         runner_cmd.extend(["--states", str(tmp_states)])
