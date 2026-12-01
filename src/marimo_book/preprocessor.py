@@ -1668,7 +1668,13 @@ def _finalize_page(
         # at the source (their prose is re-rendered in the browser).
         body = strip_author_line(body)
     if apply_rewrites:
-        body = apply_link_rewrites(body, md_basenames=md_basenames)
+        root = book.file_query_root
+        body = apply_link_rewrites(
+            body,
+            md_basenames=md_basenames,
+            page=rel_under_docs.as_posix(),
+            file_query_root=_docs_folder_for(root).as_posix() if root else None,
+        )
         if book.bibliography.files:
             # Finalize-time like the rewrites: cached bodies keep the raw
             # [@key] text, so .bib edits apply without invalidating renders.
@@ -1861,6 +1867,16 @@ def _doc_relpath_for(file_path: Path, *, index_source: Path | None = None) -> Pa
     if p.suffix == ".py":
         p = p.with_suffix(".md")
     return p
+
+
+def _docs_folder_for(folder: Path) -> Path:
+    """Map a folder under the book root to its folder under ``docs/``.
+
+    Strips a leading ``content/`` as :func:`_doc_relpath_for` does for the
+    files in it, so ``content`` itself maps to ``.``.
+    """
+    parts = Path(folder).parts
+    return Path(*parts[1:]) if parts[:1] == (_CONTENT_DIR,) else Path(folder)
 
 
 def _inject_palette(css: str, book: Book) -> str:

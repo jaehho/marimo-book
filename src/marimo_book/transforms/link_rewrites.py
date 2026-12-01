@@ -9,7 +9,8 @@ Three small fixes that pay off across the whole book:
 - ``rewrite_file_query_links`` rewrites ``[text](?file=Foo.py)`` →
   ``[text](Foo.md)`` when ``Foo.md`` exists among the staged pages.
   ``?file=`` opens a notebook in the marimo app and is inert on a
-  static page.
+  static page. Given ``file_query_root``, the path resolves from that
+  folder, as marimo resolves it from the folder its server serves.
 - ``rewrite_parent_image_paths`` rewrites ``(../images/...)`` → ``(images/...)``
   when a content file originally at ``content/foo.md`` referenced
   ``../images/bar.pdf`` to reach a sibling at repo-root ``images/bar.pdf``.
@@ -22,6 +23,7 @@ All transforms are regex-based, safe on HTML, and idempotent.
 
 from __future__ import annotations
 
+import posixpath
 import re
 
 # ``[text](target)`` where target is an in-tree ``.ipynb`` reference (not an
@@ -79,33 +81,54 @@ _FILE_QUERY_HTML_RE = re.compile(
     (?!https?://)                  # skip absolute URLs
     \?file=
     (?P<path>[^"'#\s]+?)(?:\.py)?
-    (?=["'])                       # closing quote
+    (?=["'#])                      # closing quote or #fragment
     """,
     re.VERBOSE,
 )
 
 
-def rewrite_file_query_links(markdown: str, md_basenames: set[str]) -> str:
+def rewrite_file_query_links(
+    markdown: str,
+    md_basenames: set[str],
+    *,
+    page: str | None = None,
+    file_query_root: str | None = None,
+) -> str:
     """Rewrite ``?file=stem.py`` cross-refs to ``stem.md`` when the page exists.
 
     ``md_basenames`` is the set of page names (without extension, without
     directory) that the preprocessor staged. Links whose stem isn't in that
     set are left alone.
+
+    Without ``file_query_root`` a path resolves from the page's own folder.
+    With it, ``page`` is the page's path under ``docs/`` and
+    ``file_query_root`` the folder under ``docs/`` that ``?file=`` paths
+    resolve from (``.`` for ``docs/`` itself); the link is then written
+    relative to the page, so ``?file=area/data.py`` on
+    ``notebooks/area/topic/topic.md`` with root ``notebooks`` becomes
+    ``../data.md``.
     """
+
+    def page_link(path: str) -> str:
+        if file_query_root is None or page is None:
+            return path + ".md"
+        # Anchored at "/" so relpath never consults the working directory.
+        target = posixpath.join("/", file_query_root, path + ".md")
+        return posixpath.relpath(target, posixpath.join("/", posixpath.dirname(page)))
 
     def sub(match: re.Match) -> str:
         path = match.group("path")
         stem = path.rsplit("/", 1)[-1]
         if stem not in md_basenames:
             return match.group(0)
-        return match.group("prefix") + path + ".md" + match.group("suffix")
+        return match.group("prefix") + page_link(path) + match.group("suffix")
 
     def sub_html(match: re.Match) -> str:
         path = match.group("path")
         stem = path.rsplit("/", 1)[-1]
         if stem not in md_basenames:
             return match.group(0)
-        return match.group("prefix") + path + ".md"
+        return match.group("prefix") + page_link(path)
 
     markdown = _FILE_QUERY_MD_RE.sub(sub, markdown)
     return _FILE_QUERY_HTML_RE.sub(sub_html, markdown)
@@ -143,10 +166,18 @@ def rewrite_parent_image_paths(markdown: str) -> str:
     return markdown
 
 
-def apply_link_rewrites(markdown: str, *, md_basenames: set[str] | None = None) -> str:
+def apply_link_rewrites(
+    markdown: str,
+    *,
+    md_basenames: set[str] | None = None,
+    page: str | None = None,
+    file_query_root: str | None = None,
+) -> str:
     """Run every link-rewrite transform in sequence."""
     if md_basenames:
         markdown = rewrite_ipynb_links(markdown, md_basenames)
-        markdown = rewrite_file_query_links(markdown, md_basenames)
+        markdown = rewrite_file_query_links(
+            markdown, md_basenames, page=page, file_query_root=file_query_root
+        )
     markdown = rewrite_parent_image_paths(markdown)
     return markdown

@@ -81,6 +81,28 @@ def test_file_query_html_href_rewritten() -> None:
     assert out == '<a href="next.md"><code>next</code></a>'
 
 
+def test_file_query_link_resolves_from_root() -> None:
+    md = "[data](?file=area/data.py#cells) and [b](?file=area/topic/b.py)"
+    out = rewrite_file_query_links(
+        md, {"data", "b"}, page="notebooks/area/topic/a.md", file_query_root="notebooks"
+    )
+    assert out == "[data](../data.md#cells) and [b](b.md)"
+
+
+def test_file_query_html_href_resolves_from_root() -> None:
+    md = '<a href="?file=area/data.py#cells">data</a>'
+    out = rewrite_file_query_links(
+        md, {"data"}, page="notebooks/area/topic/a.md", file_query_root="notebooks"
+    )
+    assert out == '<a href="../data.md#cells">data</a>'
+
+
+def test_file_query_root_at_docs_top() -> None:
+    md = "[b](?file=area/b.py)"
+    out = rewrite_file_query_links(md, {"b"}, page="index.md", file_query_root=".")
+    assert out == "[b](area/b.md)"
+
+
 # --- rewrite_parent_image_paths ----------------------------------------------
 
 
