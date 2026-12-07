@@ -12,7 +12,8 @@ Three small fixes that pay off across the whole book:
   static page. Given ``file_query_root``, the path resolves from that
   folder, as marimo resolves it from the folder its server serves. An
   ``href="?file=..."`` in HTML becomes the page's URL instead, since
-  mkdocs turns a ``.md`` path into a URL only in a Markdown link.
+  mkdocs turns a ``.md`` path into a URL only in a Markdown link, and so
+  does a ``?file=`` link among the strings of an anywidget's state.
 - ``rewrite_parent_image_paths`` rewrites ``(../images/...)`` → ``(images/...)``
   when a content file originally at ``content/foo.md`` referenced
   ``../images/bar.pdf`` to reach a sibling at repo-root ``images/bar.pdf``.
@@ -89,6 +90,28 @@ _FILE_QUERY_HTML_RE = re.compile(
 )
 
 
+# An anywidget's state, as the anywidget transform leaves it: JSON in a
+# ``data-initial-value`` attribute, which BeautifulSoup writes single-quoted
+# with raw ``"`` or, when the JSON holds a ``'``, double-quoted with
+# ``&quot;``. Either way the attribute's own quote cannot occur inside it.
+_WIDGET_STATE_RE = re.compile(
+    r"""(?P<attr>\bdata-initial-value\s*=\s*)(?P<quote>["'])(?P<state>.*?)(?P=quote)""",
+    re.DOTALL,
+)
+
+# A ``?file=`` link at the start of a JSON string in that state: the string
+# is the link itself, or an HTML string's ``href=\"?file=...\"``.
+_FILE_QUERY_STATE_RE = re.compile(
+    r"""
+    (?P<prefix>"|&quot;)           # opening quote, raw or as an entity
+    \?file=
+    (?P<path>[^"&#?\s\\]+?)(?:\.py)?
+    (?=\\?(?:"|&quot;)|\#)        # closing quote (escaped in HTML) or #fragment
+    """,
+    re.VERBOSE,
+)
+
+
 def _page_url(md_path: str) -> str:
     """The directory URL mkdocs serves the page at ``md_path`` (a path under
     ``docs/``) from, rooted at ``/``: ``a/b.md`` is ``/a/b/`` and
@@ -124,7 +147,9 @@ def rewrite_file_query_links(
     (``<a href="?file=...">``, which a cell with interpolated Markdown
     renders) gets the target page's URL relative to this page's URL
     instead: ``../../data/`` in the example above. Without ``page`` the
-    page is taken to be the book's index.
+    page is taken to be the book's index. A ``?file=`` link in an
+    anywidget's state (``data-initial-value``) gets that URL too, since
+    the widget's own script puts it in the page.
     """
 
     def page_link(path: str) -> str:
@@ -158,8 +183,13 @@ def rewrite_file_query_links(
             return match.group(0)
         return match.group("prefix") + page_url(path)
 
+    def sub_state(match: re.Match) -> str:
+        state = _FILE_QUERY_STATE_RE.sub(sub_html, match.group("state"))
+        return match.group("attr") + match.group("quote") + state + match.group("quote")
+
     markdown = _FILE_QUERY_MD_RE.sub(sub, markdown)
-    return _FILE_QUERY_HTML_RE.sub(sub_html, markdown)
+    markdown = _FILE_QUERY_HTML_RE.sub(sub_html, markdown)
+    return _WIDGET_STATE_RE.sub(sub_state, markdown)
 
 
 # Matches ``](../images/...)``, ``]("../images/...")``, and the same patterns

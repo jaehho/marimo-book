@@ -54,11 +54,17 @@
    *
    *  Attribute values are encoded as JSON-stringified strings (so the raw
    *  attribute looks like: data-js-url='"data:text/javascript;base64,..."').
-   *  First unescape HTML entities, then try JSON.parse; fall back to the raw
+   *  getAttribute has already unescaped the HTML entities once, so the value
+   *  is parsed as JSON first: unescaping it again would strip the tags out of
+   *  every HTML string in a widget's state. Only a value that is not JSON is
+   *  unescaped a second time and parsed again; fall back to that unescaped
    *  value so malformed attributes don't crash the page.
    */
   function decodeAttr(raw) {
     if (raw == null) return null;
+    try {
+      return JSON.parse(raw);
+    } catch (_) {}
     const doc = new DOMParser().parseFromString(raw, "text/html");
     const unescaped = doc.documentElement.textContent || raw;
     try {

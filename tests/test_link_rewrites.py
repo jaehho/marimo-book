@@ -111,6 +111,29 @@ def test_file_query_root_at_docs_top() -> None:
     assert out == "[b](area/b.md)"
 
 
+def test_file_query_links_in_widget_state_become_page_urls() -> None:
+    # BeautifulSoup double-quotes the attribute with &quot; when the JSON
+    # holds a ', and single-quotes it with raw " otherwise.
+    md = (
+        '<div data-initial-value="{&quot;link&quot;: &quot;?file=area/data.py#cells&quot;,'
+        " &quot;note&quot;: &quot;it's&quot;}\"></div>\n"
+        '<div data-initial-value=\'{"tip": "<a href=\\"?file=area/topic/b.py\\">b</a>"}\'></div>'
+    )
+    out = rewrite_file_query_links(
+        md, {"data", "b"}, page="notebooks/area/topic/a.md", file_query_root="notebooks"
+    )
+    assert out == (
+        '<div data-initial-value="{&quot;link&quot;: &quot;../../data/#cells&quot;,'
+        " &quot;note&quot;: &quot;it's&quot;}\"></div>\n"
+        '<div data-initial-value=\'{"tip": "<a href=\\"../b/\\">b</a>"}\'></div>'
+    )
+
+
+def test_file_query_strings_outside_widget_state_left_alone() -> None:
+    md = '<span class="s2">&quot;?file=b.py&quot;</span> <div data-x="&quot;?file=b.py&quot;">'
+    assert rewrite_file_query_links(md, {"b"}) == md
+
+
 # --- rewrite_parent_image_paths ----------------------------------------------
 
 
