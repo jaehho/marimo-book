@@ -736,12 +736,14 @@ def _strip_ansi(s: str) -> str:
 # text/markdown mime bundle. We treat any of them as "this is really
 # HTML, not markdown" and route through the rewriter (which strips
 # standalone controls and rewraps anywidgets). Mirrors
-# anywidgets._STANDALONE_CONTROLS plus the marimo-anywidget /
-# marimo-ui-element wrappers handled originally.
+# anywidgets._STANDALONE_CONTROLS plus the elements rewrite_anywidget_html
+# rewraps.
 _ESCAPED_MARIMO_PREFIXES: tuple[str, ...] = (
     "&lt;marimo-anywidget",
     "&lt;marimo-ui-element",
     "&lt;marimo-plotly",
+    "&lt;marimo-table",
+    "&lt;marimo-tabs",
     "&lt;marimo-slider",
     "&lt;marimo-switch",
     "&lt;marimo-dropdown",

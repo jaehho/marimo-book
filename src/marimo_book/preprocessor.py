@@ -474,7 +474,10 @@ def _book_signature(book: Book, *, book_dir: Path | None = None) -> str:
 # "9": text/markdown mime payloads render as HTML (or converted markdown)
 # instead of an escaped <pre>; bodies rendered before carry the escaped
 # markup for any mo.md placed inside a container.
-_RENDER_OUTPUT_VERSION = "9"
+# "10": <marimo-table> renders as an HTML table of its inlined rows and
+# <marimo-tabs> as Material's content tabs; bodies rendered before carry
+# marimo's elements, which draw nothing on a static page.
+_RENDER_OUTPUT_VERSION = "10"
 
 
 def _pyodide_version() -> str | None:
