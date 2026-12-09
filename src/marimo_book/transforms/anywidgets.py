@@ -11,19 +11,26 @@ Also strips stray ``<marimo-ui-element>`` / ``<marimo-slider>`` /
 ``<marimo-switch>`` / ``<marimo-dropdown>`` / ``<marimo-radio>`` wrappers
 that would otherwise leak through — these are interactive controls that
 require marimo's kernel and have no static meaning.
+
+On static pages, ``<marimo-table>`` becomes an HTML table of the rows marimo
+inlined (:mod:`.tables`) and ``<marimo-tabs>`` becomes Material's content
+tabs; marimo's frontend, which draws both, loads only on WASM pages.
 """
 
 from __future__ import annotations
 
 import ast
+import hashlib
 import html
 import json
 import re
+from typing import Any
 
 from bs4 import BeautifulSoup
 from bs4.element import Tag
 
 from .mime_outputs import render_json_output, render_mime_fragment
+from .tables import render_table, table_columns
 from .widget_state import AnywidgetContext, buffer_rel_url
 
 # marimo UI elements that make no sense in a static site. When an
@@ -138,6 +145,13 @@ def rewrite_anywidget_html(
         _inject_widget_drivers(soup, notebook_source)
 
     if not keep_marimo_controls:
+        # Pass 2c: <marimo-table> → HTML table, <marimo-tabs> → Material's
+        # content tabs.
+        for node in list(soup.find_all("marimo-table")):
+            _rewrap_table(node, soup)
+        for ordinal, node in enumerate(list(soup.find_all("marimo-tabs"))):
+            _rewrap_tabs(node, soup, cell_source=cell_source or "", ordinal=ordinal)
+
         # Pass 3: unwrap or drop <marimo-ui-element> wrappers.
         for wrapper in list(soup.find_all("marimo-ui-element")):
             _handle_ui_wrapper(wrapper)
@@ -286,14 +300,149 @@ def _rewrap_mime_renderer(node: Tag, soup: BeautifulSoup) -> None:
     _replace_with_fragment(node, soup, rendered)
 
 
-def _replace_with_fragment(node: Tag, soup: BeautifulSoup, fragment_html: str) -> None:
-    """Swap ``node`` for the parsed nodes of ``fragment_html``."""
+def _rewrap_table(node: Tag, soup: BeautifulSoup) -> None:
+    """``<marimo-table data-data='…'>`` → an HTML table of its first page.
+
+    ``data-data`` is a JSON-encoded string holding the page's rows as a JSON
+    list of objects; the other attributes are JSON too. A table whose rows
+    do not decode is left as marimo wrote it.
+    """
+    rows = _decode_attr_json(node.get("data-data"))
+    if isinstance(rows, str):
+        rows = _decode_json(rows)
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        return
+    max_columns = _decode_attr_json(node.get("data-max-columns"))
+    columns = table_columns(
+        _decode_attr_json(node.get("data-field-types")) or [],
+        _decode_attr_json(node.get("data-row-headers")) or [],
+        _decode_attr_json(node.get("data-hidden-columns")) or [],
+        rows,
+        max_columns=max_columns if isinstance(max_columns, int) else None,
+    )
+    table_html = render_table(
+        rows,
+        columns,
+        label_html=_decode_attr_text(node.get("data-label")),
+        total_rows=_decode_attr_json(node.get("data-total-rows")),
+        banner_text=_decode_attr_text(node.get("data-banner-text")),
+        lazy=_decode_attr_json(node.get("data-lazy")) is True,
+    )
+    _replace_with_fragment(node, soup, table_html)
+
+
+def _rewrap_tabs(node: Tag, soup: BeautifulSoup, *, cell_source: str, ordinal: int) -> None:
+    """``<marimo-tabs>`` → Material's content tabs.
+
+    The markup is pymdownx.tabbed's alternate style, which Material styles
+    and mounts. marimo's element can't stay: Material mounts its tabs on
+    every ``[data-tabs]`` element and throws on one without
+    ``.tabbed-labels``, and marimo's carries ``data-tabs`` (its labels, a
+    JSON list of HTML). The panels are the ``div[data-kind=tab]`` children
+    in the labels' order, and ``data-initial-value`` (a JSON-encoded index,
+    or ``""`` for the first) picks the open one. Material draws tabs
+    horizontally whatever marimo's ``orientation``, and shows the panels of
+    a set's first 20 tabs only, so a longer set is stacked, each panel under
+    its label. ``cell_source`` and ``ordinal`` (the set's place in the
+    output) name the set's radio inputs; see :func:`_tab_set_key`.
+    """
+    panels = node.find_all("div", attrs={"data-kind": "tab"}, recursive=False)
+    if not panels:
+        node.decompose()
+        return
+    labels = _decode_attr_json(node.get("data-tabs"))
+    labels = [label if isinstance(label, str) else "" for label in labels or []]
+    labels += [""] * (len(panels) - len(labels))
+    caption = _decode_attr_text(node.get("data-label"))
+    if caption:
+        for child in _parse_fragment(f'<div class="marimo-book-label">{caption}</div>'):
+            node.insert_before(child.extract())
+    if len(panels) > _MATERIAL_TAB_LIMIT:
+        for label_html, panel in zip(labels, panels, strict=False):
+            for child in _parse_fragment(f'<div class="marimo-book-label">{label_html}</div>'):
+                node.insert_before(child.extract())
+            node.insert_before(panel.extract())
+            del panel["data-kind"]
+        node.decompose()
+        return
+    set_name = f"__marimo_tabs_{_tab_set_key(labels, cell_source, ordinal)}"
+    open_index = _open_tab_index(node.get("data-initial-value"), len(panels))
+    tab_set = soup.new_tag(
+        "div", attrs={"class": "tabbed-set tabbed-alternate", "data-tabs": f"1:{len(panels)}"}
+    )
+    label_row = soup.new_tag("div", attrs={"class": "tabbed-labels"})
+    content = soup.new_tag("div", attrs={"class": "tabbed-content"})
+    for index, panel in enumerate(panels):
+        input_id = f"{set_name}_{index + 1}"
+        radio = soup.new_tag("input", attrs={"id": input_id, "name": set_name, "type": "radio"})
+        if index == open_index:
+            radio["checked"] = "checked"
+        tab_set.append(radio)
+        label = soup.new_tag("label", attrs={"for": input_id})
+        for child in _parse_fragment(labels[index]):
+            label.append(child.extract())
+        label_row.append(label)
+        block = soup.new_tag("div", attrs={"class": "tabbed-block"})
+        for child in list(panel.children):
+            block.append(child.extract())
+        content.append(block)
+    tab_set.append(label_row)
+    tab_set.append(content)
+    node.replace_with(tab_set)
+
+
+def _tab_set_key(labels: list[str], cell_source: str, ordinal: int) -> str:
+    """Name a tab set for its radio inputs' ids, the same on every build.
+
+    The ids must differ between the sets of a page and stay put across
+    builds (cached bodies, precompute's per-value outputs), so the key
+    hashes the cell's source and the set's labels and adds the set's place
+    in the output. A set marimo emits as a cell's own output has no
+    ``<marimo-ui-element>`` wrapper, so marimo's object id is not at hand,
+    and the element itself holds ids marimo draws at random.
+    """
+    digest = hashlib.sha1("\0".join([cell_source, *labels]).encode()).hexdigest()[:10]
+    return f"{digest}_{ordinal}"
+
+
+def _open_tab_index(raw: str | None, tab_count: int) -> int:
+    value = _decode_attr_json(raw)
+    if isinstance(value, str) and value.isdigit() and int(value) < tab_count:
+        return int(value)
+    return 0
+
+
+def _parse_fragment(fragment_html: str) -> list:
+    """Parse an HTML fragment into its top-level nodes."""
     fragment = BeautifulSoup(fragment_html, "lxml")
     body = fragment.find("body")
-    children = list(body.children) if body is not None else list(fragment.children)
-    for child in children:
+    return list(body.children) if body is not None else list(fragment.children)
+
+
+def _replace_with_fragment(node: Tag, soup: BeautifulSoup, fragment_html: str) -> None:
+    """Swap ``node`` for the parsed nodes of ``fragment_html``."""
+    for child in _parse_fragment(fragment_html):
         node.insert_before(child.extract())
     node.decompose()
+
+
+def _decode_json(text: str) -> Any:
+    """Parse JSON text; ``None`` when it is not JSON."""
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def _decode_attr_json(raw: str | None) -> Any:
+    """Decode a marimo ``data-*`` attribute (JSON inside the HTML attribute)."""
+    return None if raw is None else _decode_json(raw)
+
+
+def _decode_attr_text(raw: str | None) -> str | None:
+    """Decode a JSON-encoded string attribute; ``None`` for ``null`` or ``""``."""
+    value = _decode_attr_json(raw)
+    return value if isinstance(value, str) and value else None
 
 
 def _decode_attr_string(raw: str | None) -> str | None:
@@ -437,8 +586,12 @@ _MOUNT_CLASSES = frozenset(
     {"marimo-book-anywidget", "marimo-book-plotly", "marimo-book-vega", "marimo-book-json"}
 )
 
+# Material's CSS shows the panel of a set's first 20 tabs only.
+_MATERIAL_TAB_LIMIT = 20
+
 _ANYWIDGET_SENTINEL = re.compile(
-    r"<marimo-(anywidget|ui-element|plotly|json-output|mime-renderer)\b", re.IGNORECASE
+    r"<marimo-(anywidget|ui-element|plotly|json-output|mime-renderer|table|tabs)\b",
+    re.IGNORECASE,
 )
 
 

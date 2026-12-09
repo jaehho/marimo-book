@@ -530,6 +530,30 @@
   display: block;
 }
 
+/* A marimo table rendered statically (transforms/tables.py): its label
+ * above, the line saying how many of its rows the page holds below, and
+ * a null shown dimmed, as marimo's own table does. */
+.md-typeset .marimo-book-label {
+  margin: 0.5rem 0 0.25rem;
+}
+.md-typeset .marimo-book-table-rows {
+  margin: 0.25rem 0 0;
+  font-size: 0.7rem;
+  color: var(--md-default-fg-color--light);
+}
+.md-typeset .marimo-book-table-null {
+  color: var(--md-default-fg-color--lighter);
+}
+/* Material pads a class-less table's cells for prose, with a selector as
+ * specific as this one; this file loads later, so marimo tables keep the
+ * dataframe outputs' compact rows. */
+.md-typeset .marimo-book-table table th {
+  padding: 0.4rem 0.7rem;
+}
+.md-typeset .marimo-book-table table td {
+  padding: 0.35rem 0.7rem;
+}
+
 /* Static tree for a list / dict cell output (application/json). Mirrors
  * marimo's JSON viewer: bare keys, Python-literal leaves, one row per
  * item, coloured with the code-highlight tokens so it follows the palette. */
