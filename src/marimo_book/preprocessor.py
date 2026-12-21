@@ -477,7 +477,9 @@ def _book_signature(book: Book, *, book_dir: Path | None = None) -> str:
 # "10": <marimo-table> renders as an HTML table of its inlined rows and
 # <marimo-tabs> as Material's content tabs; bodies rendered before carry
 # marimo's elements, which draw nothing on a static page.
-_RENDER_OUTPUT_VERSION = "10"
+# "11": a cell skipped because an ancestor called mo.stop has no output and
+# is no cell error; bodies rendered before show a traceback for it.
+_RENDER_OUTPUT_VERSION = "11"
 
 
 def _pyodide_version() -> str | None:
