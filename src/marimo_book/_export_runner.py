@@ -21,6 +21,10 @@ binary buffers, ``_css``), which the ipynb likewise never carries. With
 :func:`marimo_book.transforms.widget_state.load_widget_states` reads so the
 static page can start each widget from the values the kernel rendered.
 
+One output differs from marimo's export: a cell skipped because an ancestor
+called ``mo.stop`` gets no output, where marimo's ipynb writes it as an
+``error`` (see :func:`_drop_stopped_errors`).
+
 Deliberately imports ONLY marimo (no marimo_book): under ``--sandbox`` it
 runs inside marimo's ``uv run --isolated`` environment, where marimo-book is
 not installed. Everything used here is marimo-private and covered by the
@@ -40,6 +44,9 @@ import sys
 from pathlib import Path
 
 _VIRTUAL_PREFIXES = ("/@file/", "./@file/")
+# The ``ename`` marimo's ipynb export gives a cell it skipped because an
+# ancestor called ``mo.stop``: the tag of ``MarimoAncestorStoppedError``.
+_ANCESTOR_STOPPED = "ancestor-stopped"
 
 
 def _esm_data_url(url: str) -> str | None:
@@ -58,6 +65,26 @@ def _esm_data_url(url: str) -> str | None:
                 return None
             return "data:text/javascript;base64," + base64.b64encode(payload).decode("ascii")
     return None
+
+
+def _drop_stopped_errors(ipynb: str) -> str:
+    """Remove the ``error`` output of every cell an ``mo.stop`` skipped.
+
+    marimo counts such a cell as the notebook working as written, not as a
+    failure (``is_unexpected_error`` leaves it out of the export's exit
+    status), and its published view hides it; but its ipynb export still
+    writes the skip as an ``error`` output, which the build would report as
+    a cell error and render as a traceback.
+    """
+    notebook = json.loads(ipynb)
+    for cell in notebook.get("cells", []):
+        if "outputs" in cell:
+            cell["outputs"] = [
+                out
+                for out in cell["outputs"]
+                if not (out.get("output_type") == "error" and out.get("ename") == _ANCESTOR_STOPPED)
+            ]
+    return json.dumps(notebook)
 
 
 def _serialize_states(session_view) -> dict:
@@ -103,11 +130,13 @@ async def _run(path: Path, sort_mode: str) -> tuple[str, dict[str, str], dict, b
             )
         )
 
-    ipynb = Exporter().export_as_ipynb(
-        IPYNBExportRequest(
-            app=file_manager.app,
-            options=IPYNBExportOptions(sort_mode=sort_mode),  # type: ignore[arg-type]
-            session_view=session_view,
+    ipynb = _drop_stopped_errors(
+        Exporter().export_as_ipynb(
+            IPYNBExportRequest(
+                app=file_manager.app,
+                options=IPYNBExportOptions(sort_mode=sort_mode),  # type: ignore[arg-type]
+                session_view=session_view,
+            )
         )
     )
 

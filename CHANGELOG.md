@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A cell skipped by `mo.stop` is not a cell error.** marimo's ipynb export
+  writes a cell whose ancestor called `mo.stop` as an `ancestor-stopped`
+  error, so the page showed a traceback for it and `--strict` failed the
+  build. The cell now has no output, as marimo's own published view shows
+  it.
 - **An HTML `href="?file=…#fragment"` becomes a page link too.** Only the
   Markdown form kept its fragment; the HTML form was left as a query string.
 

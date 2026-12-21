@@ -583,3 +583,14 @@ def test_collect_cell_errors_empty_for_clean_notebook() -> None:
 
     exp = export_notebook(FIXTURES / "simple_notebook.py")
     assert collect_cell_errors(exp) == []
+
+
+def test_cells_below_mo_stop_are_not_cell_errors() -> None:
+    from marimo_book.transforms.marimo_export import collect_cell_errors
+
+    exp = export_notebook(FIXTURES / "stopped_notebook.py")
+    assert collect_cell_errors(exp) == []
+    page = cells_to_markdown(exp)
+    assert "Stopped on purpose." in page
+    assert "Below the stop" not in page
+    assert "ancestor" not in page
