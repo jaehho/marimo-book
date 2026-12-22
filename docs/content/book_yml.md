@@ -89,6 +89,7 @@ defaults:
   hide_author_line: true
   show_source_link: true
   hide_first_code_cell: true
+  hide_code: false           # set true to show outputs only, never a cell's code
   suppress_warnings: false   # set true to hide library warnings in cell output
 
 # Table of contents (nested; sections, files, external URLs)
@@ -260,6 +261,7 @@ Page-level rendering defaults.
 | `hide_author_line` | bool | `true` | Hide the author byline rendered into each chapter |
 | `show_source_link` | bool | `true` | Show the source-link icon next to the title |
 | `hide_first_code_cell` | bool | `true` | Drop the conventional `import marimo as mo` setup cell |
+| `hide_code` | bool | `false` | Render every cell as its output alone, as if each set `hide_code=True` |
 | `suppress_warnings` | bool | `false` | Run notebook export with `PYTHONWARNINGS=ignore` so library warnings don't surface as visible stderr blocks in the page |
 | `views` | list of `read` \| `run` \| `edit` | `[read]` | Which views notebook pages offer; `run`/`edit` add the [in-browser workbench][workbench] |
 | `open_in` | `read` \| `run` \| `edit` | first of `views` | The view a page opens in |

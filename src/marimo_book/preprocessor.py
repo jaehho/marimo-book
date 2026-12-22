@@ -564,6 +564,10 @@ def _render_body_signature(book: Book) -> str:
         "hide_first_code_cell": book.defaults.hide_first_code_cell,
         "suppress_warnings": book.defaults.suppress_warnings,
     }
+    # Hashed only when on, so that a book that leaves it off keeps the hash its
+    # committed bodies were written with.
+    if book.defaults.hide_code:
+        defaults["hide_code"] = True
     relevant: dict = {
         "defaults": defaults,
         "dependencies": _render_relevant_dependencies(book.dependencies),
@@ -1332,6 +1336,7 @@ class Preprocessor:
             max_combinations=cfg.max_combinations_per_page,
             sandbox=self.sandbox,
             suppress_warnings=self.book.defaults.suppress_warnings,
+            hide_code=self.book.defaults.hide_code,
             timeout=self.book.defaults.execution_timeout,
             buffer_store=_transient_buffer_store(self.book_dir),
             image_store=_transient_image_store(self.book_dir),
@@ -1834,6 +1839,7 @@ def _render_marimo(
     return cells_to_markdown(
         exp,
         hide_first_code_cell=book.defaults.hide_first_code_cell,
+        hide_code=book.defaults.hide_code,
         widget_defaults=book.widget_defaults or None,
         buffer_store=_transient_buffer_store(book_dir),
         image_store=_transient_image_store(book_dir),

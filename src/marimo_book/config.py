@@ -398,6 +398,11 @@ class Defaults(BaseModel):
     # ``hide_code=True``), but it's almost never part of the lesson. Drop it
     # unconditionally by default; authors can opt out per-book.
     hide_first_code_cell: bool = True
+    # When True, no page shows a cell's source, as if every cell set
+    # ``hide_code=True``: a cell renders as its output alone. For notebooks
+    # that show their code in marimo's editor but not in the book. WASM pages
+    # never show source, so it changes nothing there.
+    hide_code: bool = False
     # When True, run ``marimo export`` with ``PYTHONWARNINGS=ignore`` so
     # third-party library warnings (numpy, pandas, deprecation notices, etc.)
     # don't surface as visible stderr blocks in the rendered page. Off by

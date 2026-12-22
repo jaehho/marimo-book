@@ -8,7 +8,8 @@ The pipeline:
 
    - *Markdown cells* become plain markdown.
    - *Code cells* become fenced ``python`` blocks (optionally hidden when
-     the source cell set ``hide_code=True``).
+     the source cell set ``hide_code=True`` or the book sets
+     ``defaults.hide_code``).
    - *Cell outputs* are translated by output-type: ``text/html`` is embedded
      verbatim (or surgically rewritten when it contains marimo custom
      elements like ``<marimo-callout-output>``); ``text/markdown`` and
@@ -394,6 +395,7 @@ def cells_to_markdown(
     exported: ExportedNotebook,
     *,
     hide_first_code_cell: bool = True,
+    hide_code: bool = False,
     widget_defaults: dict | None = None,
     buffer_store: BufferStore | None = None,
     image_store: ImageStore | None = None,
@@ -405,10 +407,13 @@ def cells_to_markdown(
     an output — a common dartbrains-style convention where cell 0 is the
     ``import marimo as mo`` setup. Any marimo notebook whose first cell
     *does* produce an output (rare) keeps it unchanged.
+
+    ``hide_code`` renders every code cell as one that sets ``hide_code=True``.
     """
     segments = cells_to_markdown_segments(
         exported,
         hide_first_code_cell=hide_first_code_cell,
+        hide_code=hide_code,
         widget_defaults=widget_defaults,
         buffer_store=buffer_store,
         image_store=image_store,
@@ -421,6 +426,7 @@ def cells_to_markdown_segments(
     exported: ExportedNotebook,
     *,
     hide_first_code_cell: bool = True,
+    hide_code: bool = False,
     widget_defaults: dict | None = None,
     buffer_store: BufferStore | None = None,
     image_store: ImageStore | None = None,
@@ -452,6 +458,7 @@ def cells_to_markdown_segments(
         rendered = _render_cell(
             cell,
             first_md_done=first_md_done,
+            hide_code=hide_code,
             widget_defaults=widget_defaults,
             esm_by_model=exported.esm_by_model,
             anywidget_ctx=anywidget_ctx,
@@ -480,6 +487,7 @@ def _render_cell(
     cell: dict,
     *,
     first_md_done: bool,
+    hide_code: bool = False,
     widget_defaults: dict | None = None,
     esm_by_model: dict[str, str] | None = None,
     anywidget_ctx: AnywidgetContext | None = None,
@@ -490,6 +498,7 @@ def _render_cell(
     if ct == "code":
         return _render_code_cell(
             cell,
+            hide_code=hide_code,
             widget_defaults=widget_defaults,
             esm_by_model=esm_by_model,
             anywidget_ctx=anywidget_ctx,
@@ -509,6 +518,7 @@ def _render_markdown_cell(cell: dict, *, strip_duplicate_title: bool) -> str:
 def _render_code_cell(
     cell: dict,
     *,
+    hide_code: bool = False,
     widget_defaults: dict | None = None,
     esm_by_model: dict[str, str] | None = None,
     anywidget_ctx: AnywidgetContext | None = None,
@@ -522,8 +532,9 @@ def _render_code_cell(
         anywidget_ctx=anywidget_ctx,
     )
 
-    hide_code = cell.get("metadata", {}).get("marimo", {}).get("config", {}).get(_HIDE_CODE, False)
-    # Cells with hide_code=True AND no meaningful output are noise (typical
+    marimo_config = cell.get("metadata", {}).get("marimo", {}).get("config", {})
+    hide_code = hide_code or marimo_config.get(_HIDE_CODE, False)
+    # Cells with hidden code AND no meaningful output are noise (typical
     # of the generated import cell). Drop them entirely.
     if hide_code and not outputs_md.strip():
         return ""

@@ -229,7 +229,9 @@ and converts them into a single Markdown page with:
 
 - **Markdown cells** (`mo.md(...)`) → native page Markdown.
 - **Code cells** → fenced `python` blocks with the cell's source. If
-  the cell has `hide_code=True`, only its output is rendered.
+  the cell has `hide_code=True`, only its output is rendered;
+  `defaults.hide_code: true` in `book.yml` does this for every cell of
+  the book.
 - **Outputs** → inlined as HTML. Matplotlib plots become `<img>` tags
   with base64 data URIs. Plotly output renders via Plotly.js. `mo.md`
   outputs flatten into Markdown.

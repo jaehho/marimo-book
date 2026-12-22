@@ -594,6 +594,7 @@ def precompute_page(
     max_combinations: int,
     sandbox: bool = False,
     suppress_warnings: bool = False,
+    hide_code: bool = False,
     timeout: float | None = DEFAULT_EXPORT_TIMEOUT,
     buffer_store: BufferStore | None = None,
     image_store: ImageStore | None = None,
@@ -632,6 +633,7 @@ def precompute_page(
     )
     base_segments = cells_to_markdown_segments(
         base_export,
+        hide_code=hide_code,
         buffer_store=buffer_store,
         image_store=image_store,
         image_options=image_options,
@@ -696,6 +698,7 @@ def precompute_page(
                 )
                 segments = cells_to_markdown_segments(
                     export,
+                    hide_code=hide_code,
                     buffer_store=buffer_store,
                     image_store=image_store,
                     image_options=image_options,
@@ -817,6 +820,7 @@ def precompute_page(
                 )
                 segments = cells_to_markdown_segments(
                     export,
+                    hide_code=hide_code,
                     buffer_store=buffer_store,
                     image_store=image_store,
                     image_options=image_options,

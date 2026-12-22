@@ -394,3 +394,17 @@ def test_render_body_sig_ignores_new_defaults_fields(tmp_path: Path) -> None:
     # …while a field that does change the rendered body still invalidates.
     book.defaults.hide_first_code_cell = not book.defaults.hide_first_code_cell
     assert _render_body_signature(book) != baseline
+
+
+def test_hide_code_keys_rendered_bodies_only_when_on() -> None:
+    """Turning ``hide_code`` on re-renders; leaving it off keeps the hash that
+    committed bodies were written with before the setting existed."""
+    from marimo_book.preprocessor import _book_signature, _render_body_signature
+
+    toc = [{"file": "a.md"}]
+    unset = Book.model_validate({"title": "T", "toc": toc})
+    off = Book.model_validate({"title": "T", "toc": toc, "defaults": {"hide_code": False}})
+    on = Book.model_validate({"title": "T", "toc": toc, "defaults": {"hide_code": True}})
+    for signature in (_render_body_signature, _book_signature):
+        assert signature(off) == signature(unset)
+        assert signature(on) != signature(unset)

@@ -141,6 +141,14 @@ def test_simple_notebook_renders_expected_sections() -> None:
     assert "import marimo as mo" not in md
 
 
+def test_hide_code_renders_every_cell_as_its_output() -> None:
+    exp = export_notebook(FIXTURES / "simple_notebook.py")
+    md = cells_to_markdown(exp, hide_code=True)
+    assert "```python" not in md
+    assert "# Simple Notebook" in md
+    assert "admonition info marimo-book-callout" in md
+
+
 def test_plotly_rewrap_emits_static_mount() -> None:
     """`<marimo-plotly data-figure='{json}'>` rewraps to a div the JS
     shim picks up to hydrate via Plotly.js."""

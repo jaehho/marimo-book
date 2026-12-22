@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`defaults.hide_code` hides the code of every cell.** With it on, a page
+  shows outputs only, as if each cell set `hide_code=True`, so notebooks can
+  keep their code shown in marimo's editor. Off by default. Changing it
+  re-renders cached pages; a book that leaves it off keeps its committed
+  `_rendered/` bodies.
 - **`api_docs.inventories` takes mkdocstrings' mapping form.** An entry may
   be `{url, base_url, domains}` as well as a URL, and a `url` without a
   scheme is a path relative to the book root (passed to mkdocstrings as a

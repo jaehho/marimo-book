@@ -283,6 +283,8 @@ def test_substitute_only_touches_target_call() -> None:
 from pathlib import Path  # noqa: E402
 from unittest.mock import patch  # noqa: E402
 
+import pytest  # noqa: E402
+
 from marimo_book.config import Book  # noqa: E402
 from marimo_book.preprocessor import Preprocessor  # noqa: E402
 
@@ -421,7 +423,8 @@ def test_preview_single_widget_over_renders_cap_skips(tmp_path: Path) -> None:
     assert any("max_combinations_per_page" in w for w in report.warnings)
 
 
-def test_precompute_end_to_end_emits_lookup_table(tmp_path: Path) -> None:
+@pytest.mark.parametrize("hide_code", [False, True])
+def test_precompute_end_to_end_emits_lookup_table(tmp_path: Path, hide_code: bool) -> None:
     """Real precompute run should produce a lookup-table script + cell wrappers.
 
     Drives a tiny book through Preprocessor.build() with a widget whose
@@ -454,6 +457,7 @@ def test_precompute_end_to_end_emits_lookup_table(tmp_path: Path) -> None:
     book = Book.model_validate(
         {
             "title": "Test",
+            "defaults": {"hide_code": hide_code},
             "precompute": {"enabled": True},
             "toc": [{"file": "content/demo.py"}],
         }
@@ -472,6 +476,7 @@ def test_precompute_end_to_end_emits_lookup_table(tmp_path: Path) -> None:
     # Lookup keys are JSON-stringified slider values; default (1) is omitted.
     assert '"2"' in staged
     assert '"3"' in staged
+    assert ("mo.ui.slider" in staged) is not hide_code
 
 
 def test_precompute_joint_group_over_combinations_cap_skips(tmp_path: Path) -> None:
