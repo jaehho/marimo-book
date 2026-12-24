@@ -24,15 +24,23 @@ if (!window.MathJax) {
   };
 }
 
-// Belt-and-suspenders typeset boot. typesetPromise is idempotent over
-// already-rendered output, so calling it twice on the same page is
-// harmless. The DOMContentLoaded path covers direct loads where the
-// MathJax library hasn't quite finished setup by the time document$
-// would normally have emitted; document$.subscribe covers Material's
-// instant-nav swaps where DOMContentLoaded does NOT re-fire.
+// Belt-and-suspenders typeset boot. The DOMContentLoaded path covers
+// direct loads where the MathJax library hasn't quite finished setup by
+// the time document$ would normally have emitted; document$.subscribe
+// covers Material's instant-nav swaps where DOMContentLoaded does NOT
+// re-fire. A direct load can take both paths, on top of the run MathJax
+// starts itself. A repeated run is harmless, but only once the one before
+// it has finished: MathJax pauses a run to load an extension such as
+// \boldsymbol's, and a run started in that pause replaces a formula that
+// the paused one replaces again when it resumes, which throws "Cannot
+// read properties of null (reading 'replaceChild')".
+// So each run waits its turn on MathJax's own promise, and a failed run
+// is caught so that it doesn't block the ones after it.
 function typesetMath() {
   if (window.MathJax && MathJax.typesetPromise) {
-    MathJax.typesetPromise();
+    MathJax.startup.promise = MathJax.startup.promise
+      .then(() => MathJax.typesetPromise())
+      .catch((error) => console.error("MathJax could not typeset:", error));
   }
 }
 if (document.readyState === "loading") {

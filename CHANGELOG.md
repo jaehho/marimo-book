@@ -34,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it.
 - **An HTML `href="?file=…#fragment"` becomes a page link too.** Only the
   Markdown form kept its fragment; the HTML form was left as a query string.
+- **MathJax runs no longer overlap.** `mathjax.js` started up to two runs as
+  a page loaded, on top of MathJax's own, and waited for none. When a
+  formula made MathJax pause to load an extension (`\boldsymbol`,
+  `\cancel`), two runs could replace the same formula, and the console
+  showed "Cannot read properties of null (reading 'replaceChild')". Each run
+  now waits for the one before it.
 
 ## [0.1.48] — 2026-10-02
 
