@@ -13,44 +13,53 @@ SCRIPT = Path(__file__).parents[1] / "src/marimo_book/assets/mathjax.js"
 
 # A page as mathjax.js meets it: MathJax loaded, its own first run under way,
 # and document$ emitting once at load and once per instant navigation. Each
-# run takes a few milliseconds and the third one fails.
+# run takes a few milliseconds, and the run numbered by the last argument
+# fails.
 PAGE = """
-const wait = () => new Promise((resolve) => setTimeout(resolve, 5));
-const log = { runs: 0, active: 0, most: 0, reported: 0, unhandled: 0 };
+const [script, failing] = process.argv.slice(1);
+const log = { runs: 0, active: 0, most: 0, cleared: 0, unhandled: 0 };
 async function run() {
   const number = ++log.runs;
   log.most = Math.max(log.most, ++log.active);
-  await wait();
+  await new Promise((resolve) => setTimeout(resolve, 5));
   log.active--;
-  if (number === 3) throw new Error("a formula MathJax cannot typeset");
+  if (number === Number(failing)) throw new Error("an extension did not load");
 }
 globalThis.window = globalThis;
-globalThis.MathJax = { startup: { promise: run() }, typesetPromise: run };
+globalThis.MathJax = {
+  startup: { promise: run() },
+  typesetPromise: run,
+  typesetClear: () => log.cleared++,
+};
 let ready, emit;
 globalThis.document = {
   readyState: "loading",
   addEventListener: (_, listener) => (ready = listener),
 };
 globalThis.document$ = { subscribe: (listener) => (emit = listener)() };
-console.error = () => log.reported++;
+console.error = () => {};
 process.on("unhandledRejection", () => log.unhandled++);
-require(process.argv[1]);
+require(script);
 ready();
-setTimeout(emit, 100);
-setTimeout(() => console.log(JSON.stringify(log)), 200);
+const settled = () => MathJax.startup.promise.catch(() => {});
+settled()
+  .then(() => emit())
+  .then(settled)
+  .then(() => console.log(JSON.stringify(log)));
 """
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_runs_wait_for_each_other_and_outlive_a_failed_one():
+@pytest.mark.parametrize("failing", [1, 3], ids=["MathJax's own run fails", "a later run fails"])
+def test_runs_wait_for_each_other_and_outlive_a_failed_one(failing: int) -> None:
     # Overlapping runs replace the same formula twice, and the second throws
     # "Cannot read properties of null (reading 'replaceChild')".
     result = subprocess.run(
-        ["node", "-e", PAGE, str(SCRIPT)],
+        ["node", "-e", PAGE, str(SCRIPT), str(failing)],
         capture_output=True,
         text=True,
         timeout=30,
         check=True,
     )
     log = json.loads(result.stdout)
-    assert log == {"runs": 4, "active": 0, "most": 1, "reported": 1, "unhandled": 0}
+    assert log == {"runs": 4, "active": 0, "most": 1, "cleared": 1, "unhandled": 0}
