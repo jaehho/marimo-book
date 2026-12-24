@@ -21,9 +21,11 @@ binary buffers, ``_css``), which the ipynb likewise never carries. With
 :func:`marimo_book.transforms.widget_state.load_widget_states` reads so the
 static page can start each widget from the values the kernel rendered.
 
-One output differs from marimo's export: a cell skipped because an ancestor
+Two outputs differ from marimo's export: a cell skipped because an ancestor
 called ``mo.stop`` gets no output, where marimo's ipynb writes it as an
-``error`` (see :func:`_drop_stopped_errors`).
+``error`` (see :func:`_drop_stopped_errors`), and the formulas of an HTML
+output stay tagged, where marimo's ipynb writes them as ``$…$`` (see
+:func:`_keep_formulas_tagged`).
 
 Deliberately imports ONLY marimo (no marimo_book): under ``--sandbox`` it
 runs inside marimo's ``uv run --isolated`` environment, where marimo-book is
@@ -47,6 +49,9 @@ _VIRTUAL_PREFIXES = ("/@file/", "./@file/")
 # The ``ename`` marimo's ipynb export gives a cell it skipped because an
 # ancestor called ``mo.stop``: the tag of ``MarimoAncestorStoppedError``.
 _ANCESTOR_STOPPED = "ancestor-stopped"
+# The tag :func:`_keep_formulas_tagged` gives a formula. The page build reads
+# it in ``transforms/marimo_export.py::_render_formulas``.
+_FORMULA_TAG = "marimo-book-tex"
 
 
 def _esm_data_url(url: str) -> str | None:
@@ -85,6 +90,22 @@ def _drop_stopped_errors(ipynb: str) -> str:
                 if not (out.get("output_type") == "error" and out.get("ename") == _ANCESTOR_STOPPED)
             ]
     return json.dumps(notebook)
+
+
+def _keep_formulas_tagged(session_view) -> None:
+    """Rename ``<marimo-tex>`` in the HTML outputs, so the export keeps it.
+
+    marimo's ipynb export rewrites each ``<marimo-tex>`` to ``$…$``, which
+    Jupyter typesets. The page build passes an HTML output through as raw
+    HTML, where nothing reads ``$…$``, and it can't tell a formula from two
+    prices by then. The export leaves a tag of another name alone.
+    """
+    for notification in session_view.cell_notifications.values():
+        output = notification.output
+        if output is None or output.mimetype != "text/html" or not isinstance(output.data, str):
+            continue
+        for end in ("<", "</"):
+            output.data = output.data.replace(f"{end}marimo-tex", f"{end}{_FORMULA_TAG}")
 
 
 def _serialize_states(session_view) -> dict:
@@ -130,6 +151,7 @@ async def _run(path: Path, sort_mode: str) -> tuple[str, dict[str, str], dict, b
             )
         )
 
+    _keep_formulas_tagged(session_view)
     ipynb = _drop_stopped_errors(
         Exporter().export_as_ipynb(
             IPYNBExportRequest(

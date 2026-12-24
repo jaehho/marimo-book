@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Formulas inside layouts, labels, callouts and tabs are typeset.** A formula
+  in an HTML output, such as `mo.md` inside `mo.vstack` or a table's label,
+  showed as its source (`$x$` or `||(x||)`), since only a cell that was a lone
+  `mo.md` had its formulas typeset. Cached pages and committed `_rendered/`
+  bodies re-render once.
 - **A cell skipped by `mo.stop` is not a cell error.** marimo's ipynb export
   writes a cell whose ancestor called `mo.stop` as an `ancestor-stopped`
   error, so the page showed a traceback for it and `--strict` failed the

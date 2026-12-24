@@ -565,8 +565,33 @@ def _render_outputs(
             anywidget_ctx=anywidget_ctx,
         )
         if text:
-            rendered.append(text)
+            rendered.append(_render_formulas(text))
     return "\n\n".join(rendered)
+
+
+_FORMULA_RE = re.compile(
+    r"<(marimo-tex|marimo-book-tex)\b[^>]*>\s*"
+    r"(?:\|\|\((?P<inline>.*?)\|\|\)|\|\|\[(?P<display>.*?)\|\|\])\s*</\1>",
+    re.DOTALL,
+)
+
+
+def _render_formulas(rendered: str) -> str:
+    """Write marimo's formulas as the arithmatex markup MathJax typesets.
+
+    A formula in an HTML output is a ``<marimo-tex>`` around ``||(…||)`` or,
+    for a display formula, ``||[…||]``. marimo's frontend draws it; a static
+    page doesn't. ``_export_runner.py`` renames it ``<marimo-book-tex>`` so
+    that marimo's export leaves it alone; one inside an attribute, as a
+    table's label or a callout's body, keeps marimo's name.
+    """
+
+    def _render(match: re.Match[str]) -> str:
+        if match["inline"] is not None:
+            return f'<span class="arithmatex">\\({match["inline"]}\\)</span>'
+        return f'<div class="arithmatex">\\[{match["display"]}\\]</div>'
+
+    return _FORMULA_RE.sub(_render, rendered)
 
 
 def _render_single_output(
