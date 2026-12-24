@@ -29,9 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Formulas inside layouts, labels, callouts and tabs are typeset.** A formula
   in an HTML output, such as `mo.md` inside `mo.vstack` or a table's label,
-  showed as its source (`$x$` or `||(x||)`), since only a cell that was a lone
-  `mo.md` had its formulas typeset. Cached pages and committed `_rendered/`
-  bodies re-render once.
+  showed as its source (`$x$` or `||(x||)`). A layout interpolated into the
+  text of an `mo.md` still shows it. Cached pages re-render once; run
+  `marimo-book render` for committed `_rendered/` bodies.
+- **A callout keeps a `<` in its text, and one that holds a table renders.**
+  The callout's body was unescaped twice, so `$a<b$` opened a tag, and a body
+  with a widget showed as a JSON string.
 - **A cell skipped by `mo.stop` is not a cell error.** marimo's ipynb export
   writes a cell whose ancestor called `mo.stop` as an `ancestor-stopped`
   error, so the page showed a traceback for it and `--strict` failed the

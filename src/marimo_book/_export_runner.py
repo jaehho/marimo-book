@@ -42,6 +42,7 @@ import argparse
 import asyncio
 import base64
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -52,6 +53,8 @@ _ANCESTOR_STOPPED = "ancestor-stopped"
 # The tag :func:`_keep_formulas_tagged` gives a formula. The page build reads
 # it in ``transforms/marimo_export.py::_render_formulas``.
 _FORMULA_TAG = "marimo-book-tex"
+# The whole tag name: ``<marimo-text>`` is an input box.
+_MARIMO_TEX_RE = re.compile(r"(</?)marimo-tex(?=[\s>])")
 
 
 def _esm_data_url(url: str) -> str | None:
@@ -104,8 +107,7 @@ def _keep_formulas_tagged(session_view) -> None:
         output = notification.output
         if output is None or output.mimetype != "text/html" or not isinstance(output.data, str):
             continue
-        for end in ("<", "</"):
-            output.data = output.data.replace(f"{end}marimo-tex", f"{end}{_FORMULA_TAG}")
+        output.data = _MARIMO_TEX_RE.sub(rf"\1{_FORMULA_TAG}", output.data)
 
 
 def _serialize_states(session_view) -> dict:

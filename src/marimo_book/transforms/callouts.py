@@ -8,7 +8,6 @@ styles identically across light and dark themes).
 
 from __future__ import annotations
 
-import html
 import json
 import re
 
@@ -65,16 +64,16 @@ def _decode_attr(raw: str) -> str:
     """Decode a marimo ``data-*`` attribute.
 
     The attribute is HTML-encoded *and* JSON-encoded (because the custom
-    element expects JSON-like values). We unescape entities then try
-    ``json.loads``; fall back to the raw string if that fails.
+    element expects JSON-like values). BeautifulSoup has already undone the
+    first: unescaping again would turn a ``&lt;`` of the body into a tag.
+    Fall back to the raw string if ``json.loads`` fails.
     """
     if raw is None:
         return ""
-    unescaped = html.unescape(raw)
     try:
-        value = json.loads(unescaped)
+        value = json.loads(raw)
     except (json.JSONDecodeError, ValueError):
-        value = unescaped
+        value = raw
     return value if isinstance(value, str) else str(value)
 
 

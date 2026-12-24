@@ -26,6 +26,7 @@ def _(mo):
             $$b_2 = \frac{1}{2}$$
             """),
             mo.ui.table([{"x": 1}], label=r"Label: $b_3$", selection=None),
+            mo.ui.text(label="An input box"),
         ]
     )
     return
@@ -33,7 +34,13 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.callout(mo.md(r"""Callout: $c_1$"""))
+    mo.callout(mo.md(r"""Callout: $c_1<c_2$, and after it."""))
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.callout(mo.vstack([mo.ui.table([{"y": 2}], label=r"In a callout: $c_3$", selection=None)]))
     return
 
 

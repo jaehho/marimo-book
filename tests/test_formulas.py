@@ -6,6 +6,7 @@ marimo's ipynb export wrote them as ``$…$`` and left the ones in attributes as
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import markdown
@@ -38,9 +39,13 @@ def test_every_formula_is_typeset_and_nothing_else_is() -> None:
         r"\(b_1 < 2\)",
         r"\[b_2 = \frac{1}{2}\]",
         r"\(b_3\)",
-        r"\(c_1\)",
+        r"\(c_1<c_2\)",
+        r"\(c_3\)",
         r"\(d_1\)",
     ]
+    assert len(page.select(".marimo-book-callout table")) == 1
     rest = page.get_text()
     assert "prices of $5 and $6, code $PATH$" in rest
+    assert "Callout: , and after it." in rest
     assert "||" not in rest
+    assert not page.find(re.compile("^marimo-"))

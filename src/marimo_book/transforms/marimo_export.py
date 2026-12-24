@@ -720,10 +720,11 @@ def _render_html_output(
 ) -> str:
     """Translate marimo custom elements to static HTML, pass the rest through."""
     stripped = raw_html.strip()
+    callout = None
     if stripped.startswith("<marimo-callout-output"):
         callout = render_callout_html(stripped)
         if callout is not None:
-            return callout
+            stripped = callout
     # Rewrap <marimo-anywidget> → <div class="marimo-book-anywidget">, drop
     # standalone UI-control wrappers that have no static analog. Pass the
     # cell's Python source so literal widget kwargs can seed the mount's
@@ -738,6 +739,8 @@ def _render_html_output(
         ).strip()
         if not stripped:
             return ""
+    if callout is not None:
+        return stripped
     # Everything else (plain HTML, marimo wrappers we don't recognize yet)
     # passes through untouched. Wrap in a marker div so downstream CSS can
     # style marimo outputs consistently without affecting hand-authored HTML.
