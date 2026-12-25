@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A replaced figure or widget buffer leaves the site.** `assets/img/` and
+  `assets/anywidget/` kept the files of earlier builds until `build --clean`.
+  A build now deletes those that no staged page references.
 - **A cell skipped by `mo.stop` is not a cell error.** marimo's ipynb export
   writes a cell whose ancestor called `mo.stop` as an `ancestor-stopped`
   error, so the page showed a traceback for it and `--strict` failed the

@@ -64,10 +64,12 @@ _IMG_TAG_RE = re.compile(
     r"(<img\b[^>]*?\bsrc=\")data:image/(png|jpeg|jpg|gif|svg\+xml);base64,([A-Za-z0-9+/=]+)(\"[^>]*>)",
     re.IGNORECASE,
 )
-# A <video> tag whose movie is a file; group 2 is the quote around its src.
-# ``loading`` is written in that quote, since the tag may sit in a JSON string.
+# A <video> tag whose movie, its own or its first <source>'s, is a file; group 2
+# is the quote around that src, if any. ``loading`` is written in the same
+# quote, since the tag may sit in a JSON string.
 _VIDEO_TAG_RE = re.compile(
-    r"(<video\b)(?![^>]*\bloading=)(?=[^>]*\bsrc=([\"'])" + re.escape(IMAGE_URL_PREFIX) + ")",
+    r"(<video\b)(?![^>]*\bloading=)"
+    r"(?=[^>]*(?:>\s*<source\b[^>]*)?\bsrc=(\\?[\"']|)" + re.escape(IMAGE_URL_PREFIX) + ")",
     re.IGNORECASE,
 )
 # Only prefix references that are not already relative (``../assets``) or
@@ -239,9 +241,10 @@ def externalize_images(html: str, store: ImageStore, options: ImageOptions) -> s
     """Replace the image and movie ``data:`` URIs in ``html`` with store references.
 
     ``<img>`` tags get ``loading="lazy"``/``decoding="async"`` and intrinsic
-    dimensions, and ``<video>`` tags ``loading="lazy"``; bare URIs elsewhere
-    (escaped JSON in a widget's state, precompute tables or marimo's islands
-    payload, CSS) are swapped in place.
+    dimensions. A ``<video>`` tag whose ``src`` or first ``<source>`` became a
+    file gets ``loading="lazy"``. Bare URIs elsewhere (escaped JSON in a
+    widget's state, precompute tables or marimo's islands payload, CSS) are
+    swapped in place.
     """
     if not options.enabled or not _DATA_URI_RE.search(html):
         return html

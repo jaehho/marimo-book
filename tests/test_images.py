@@ -10,15 +10,17 @@ import re
 import shutil
 from pathlib import Path
 
+import pytest
 from PIL import Image, ImageDraw
 
 from marimo_book.config import Book
-from marimo_book.preprocessor import Preprocessor, _transient_image_store
+from marimo_book.preprocessor import Preprocessor, _prune_page_assets, _transient_image_store
 from marimo_book.rendered_store import RenderedStore
 from marimo_book.transforms.images import (
     IMAGE_URL_PREFIX,
     ImageOptions,
     ImageStore,
+    OptimizedImage,
     externalize_images,
     image_rel_url,
     localize_asset_urls,
@@ -27,6 +29,7 @@ from marimo_book.transforms.images import (
     referenced_image_names,
     stage_referenced_images,
 )
+from marimo_book.transforms.widget_state import BUFFER_URL_PREFIX, BufferStore, buffer_rel_url
 
 
 def _png(width: int = 400, height: int = 200, alpha: bool = False) -> bytes:
@@ -180,6 +183,24 @@ def test_externalize_moves_movies_to_files_with_their_bytes_unchanged(tmp_path: 
     assert not list(store.root.iterdir())
 
 
+@pytest.mark.parametrize(
+    ("tag", "lazy"),
+    [
+        ('<video controls><source src="{}" type="video/webm"></video>', '<video loading="lazy" '),
+        ("<video src={} controls></video>", "<video loading=lazy "),
+        (r'{{"1": "<video src=\"{}\"></video>"}}', r'"<video loading=\"lazy\" '),
+        ('<video loading="eager" src="{}"></video>', '<video loading="eager" '),
+    ],
+)
+def test_a_movie_in_the_page_loads_as_the_reader_reaches_it(
+    tmp_path: Path, tag: str, lazy: str
+) -> None:
+    page = tag.format(_uri(b"w" * 6000, "video/webm"))
+    out = externalize_images(page, ImageStore(tmp_path), OPTS)
+    assert referenced_image_names(out)
+    assert lazy in out and out.count("loading=") == 1
+
+
 def test_externalize_disabled_is_a_no_op(tmp_path: Path) -> None:
     html = f'<img src="{_uri(_png())}">'
     assert externalize_images(html, ImageStore(tmp_path), ImageOptions(enabled=False)) == html
@@ -285,6 +306,44 @@ def test_build_externalizes_images_and_replays_on_cache_hit(tmp_path: Path) -> N
     report3 = Preprocessor(book, book_dir=tmp_path).build(out_dir=out_dir)
     assert not report3.errors and report3.pages_cached == 0
     assert staged.exists()
+
+
+def test_build_drops_the_images_no_page_shows_any_more(tmp_path: Path) -> None:
+    book = _book_with_image_notebook(tmp_path, _png(600, 300))
+    figs = tmp_path / "content" / "figs.py"
+    other = tmp_path / "content" / "other.py"
+    shutil.copy(figs, other)
+    payload = book.model_dump(mode="json")
+    payload["toc"].append({"file": "content/other.py"})
+    book = Book.model_validate(payload)
+    out_dir = tmp_path / "_site_src"
+    staged = out_dir / "docs" / IMAGE_URL_PREFIX
+
+    def build() -> set[str]:
+        report = Preprocessor(book, book_dir=tmp_path).build(out_dir=out_dir)
+        assert not report.errors, report.errors
+        return {path.name for path in staged.iterdir()}
+
+    (first,) = build()
+    old, new = (base64.b64encode(_png(600, h)).decode() for h in (300, 310))
+    figs.write_text(figs.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    both = build()  # other.py is replayed from the cache and still shows the first
+    assert first in both and len(both) == 2
+    other.write_text(other.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    assert build() == both - {first}
+
+
+def test_prune_keeps_what_a_page_left_from_an_earlier_build_references(tmp_path: Path) -> None:
+    images = ImageStore(tmp_path / IMAGE_URL_PREFIX)
+    buffers = BufferStore(tmp_path / BUFFER_URL_PREFIX)
+    shown, dropped = (images.put(c * 64, OptimizedImage(b"x", "webm", None, None)) for c in "ab")
+    kept, unused = buffers.put(b"kept"), buffers.put(b"unused")
+    page = tmp_path / "part" / "left.md"
+    page.parent.mkdir()
+    page.write_text(f"../{image_rel_url(shown)} {buffer_rel_url(kept)}", encoding="utf-8")
+    _prune_page_assets(tmp_path)
+    assert images.has(shown) and not images.has(dropped)
+    assert buffers.has(kept) and not buffers.has(unused)
 
 
 def test_rendered_store_commits_images_and_tracks_them(tmp_path: Path) -> None:
