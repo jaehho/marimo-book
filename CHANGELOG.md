@@ -40,6 +40,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `\cancel`), two runs could replace the same formula: the console showed
   "Cannot read properties of null (reading 'replaceChild')", and the page the
   command itself, as red text. Each run now waits for the one before it.
+- **Each formula is typeset once.** Every MathJax run after the first also
+  typeset the hidden MathML it keeps for screen readers, inside itself, so a
+  page load left three nested copies of each formula, each with a Tab stop.
+  `mathjax.js` now has MathJax's MathML reader skip those copies, as MathJax 4
+  does ([mathjax/MathJax#2892](https://github.com/mathjax/MathJax/issues/2892)).
+- **`mathjax.js` no longer carries settings that never applied.** It set
+  MathJax's delimiters and the `arithmatex` class after MathJax had already
+  started. Pages look the same without them; applied, they would have left
+  the formulas of headings raw in the navigation and the table of contents.
 
 ## [0.1.48] — 2026-10-02
 

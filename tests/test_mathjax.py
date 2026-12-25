@@ -1,4 +1,4 @@
-"""``mathjax.js`` never lets two MathJax runs overlap."""
+"""``mathjax.js`` never lets two MathJax runs overlap or typeset a formula twice."""
 
 from __future__ import annotations
 
@@ -63,3 +63,34 @@ def test_runs_wait_for_each_other_and_outlive_a_failed_one(failing: int) -> None
     )
     log = json.loads(result.stdout)
     assert log == {"runs": 4, "active": 0, "most": 1, "cleared": 1, "unhandled": 0}
+
+
+# MathJax 3's MathML reader and its adaptor, as far as mathjax.js meets them,
+# with one <math> the page holds and one MathJax wrote for screen readers.
+READER = """
+class FindMathML {
+  adaptor = { parent: (node) => node.parent, kind: (node) => node.kind };
+  processMath(found) { return Array.from(found, (math) => math.name); }
+}
+globalThis.window = globalThis;
+globalThis.MathJax = { _: { input: { mathml: { FindMathML: { FindMathML } } } } };
+globalThis.document = { readyState: "loading", addEventListener: () => {} };
+require(process.argv[1]);
+const found = new Set([
+  { name: "in the page", parent: { kind: "p" } },
+  { name: "for screen readers", parent: { kind: "mjx-assistive-mml" } },
+]);
+console.log(JSON.stringify(new FindMathML().processMath(found)));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_mathml_reader_skips_the_copies_for_screen_readers() -> None:
+    result = subprocess.run(
+        ["node", "-e", READER, str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert json.loads(result.stdout) == ["in the page"]

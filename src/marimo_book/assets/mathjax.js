@@ -1,28 +1,27 @@
-// MathJax config expected by pymdownx.arithmatex (generic mode).
+// Typesets the formulas pymdownx.arithmatex (generic mode) writes.
 //
-// CRITICAL: only set window.MathJax if it isn't already defined. Material's
-// instant-nav re-executes <body> scripts on every page swap, which means
-// this file runs again — and unconditionally assigning
-// `window.MathJax = {tex, options}` would overwrite the live library
-// (with its typesetPromise / startup / etc.) with a stub config object,
-// silently breaking every subsequent re-typeset. The math on the first
-// page renders because MathJax completes its initial typeset *before*
-// the post-load instant-nav clobber; click any link and the new page's
-// arithmatex spans stay as raw `\(...\)` text.
-if (!window.MathJax) {
-  window.MathJax = {
-    tex: {
-      inlineMath: [["\\(", "\\)"]],
-      displayMath: [["\\[", "\\]"]],
-      processEscapes: true,
-      processEnvironments: true
-    },
-    options: {
-      ignoreHtmlClass: ".*|",
-      processHtmlClass: "arithmatex"
-    }
+// MathJax keeps its default settings, which read the whole page. Limiting it
+// to the `arithmatex` class, as Material's docs do, would leave the formulas
+// of headings as raw `\(...\)` in the navigation and the table of contents,
+// where Python-Markdown drops the class.
+
+// MathJax 3 adds hidden MathML to each formula for screen readers, and its
+// MathML reader takes that for new math on the next run, which nests a copy
+// of the formula inside itself (mathjax/MathJax#2892, fixed in MathJax 4).
+// The reader's class is changed rather than configured, so a page's own
+// window.MathJax still applies.
+function skipScreenReaderCopies() {
+  const reader = window.MathJax?._?.input?.mathml?.FindMathML?.FindMathML;
+  if (!reader) return;
+  const processMath = reader.prototype.processMath;
+  reader.prototype.processMath = function (found) {
+    const written = [...found].filter(
+      (math) => this.adaptor.kind(this.adaptor.parent(math)) !== "mjx-assistive-mml"
+    );
+    return processMath.call(this, new Set(written));
   };
 }
+skipScreenReaderCopies();
 
 // Belt-and-suspenders typeset boot. The DOMContentLoaded path covers
 // direct loads where the MathJax library hasn't quite finished setup by
