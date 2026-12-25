@@ -37,12 +37,15 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
+from bs4 import BeautifulSoup
+
 from .anywidgets import contains_anywidget, rewrite_anywidget_html
 from .callouts import parse_html
 from .images import ImageOptions, ImageStore, externalize_images
 from .mime_outputs import (
     MIMEBUNDLE_MIME,
     VEGA_MIME_TYPES,
+    convert_markdown,
     render_json_output,
     render_mimebundle,
     render_vega_mount,
@@ -566,7 +569,7 @@ def _render_outputs(
             anywidget_ctx=anywidget_ctx,
         )
         if text:
-            rendered.append(_render_formulas(text))
+            rendered.append(text)
     return "\n\n".join(rendered)
 
 
@@ -596,11 +599,8 @@ def _render_formulas(rendered: str) -> str:
     return _FORMULA_RE.sub(_render, rendered)
 
 
-# A tag, or a whole element whose text is not HTML; else a character that
-# means something to Markdown inside a line.
-_TAG_OR_MARKDOWN_RE = re.compile(
-    r"<(?P<raw>script|style)\b.*?</(?P=raw)>|<[^>]*>|(?P<active>[\\`*_\[\]{}$|\n])", re.DOTALL
-)
+# A tag, or a character that means something to Markdown inside a line.
+_TAG_OR_MARKDOWN_RE = re.compile(r"<[^>]*>|(?P<active>[\\`*_\[\]{}$|\n])")
 
 
 def _escape_markdown(rendered: str) -> str:
@@ -615,25 +615,63 @@ def _escape_markdown(rendered: str) -> str:
     )
 
 
-# marimo escapes the ``<`` and ``>`` of an element's attributes, and gives every
-# element some, unlike a bare ``<marimo-table>`` that a text writes about.
-_ELEMENT_TAG_RE = re.compile(r"<marimo-(?!tex\s)[\w-]+\s[^>]*>|(?P<close></marimo-(?!tex>)[\w-]+>)")
+# marimo escapes the ``<`` and ``>`` of an element's attributes.
+_ELEMENT_TAG_RE = re.compile(r"<(?P<close>/?)(?P<name>marimo-[\w-]+)(?:\s[^<>]*)?>")
 
 
 def _find_elements(markdown: str) -> list[tuple[int, int]]:
-    """Locate the outermost marimo elements in a Markdown text, but formulas."""
-    spans = []
-    depth = 0
+    """Locate the outermost marimo elements in a Markdown text.
+
+    An opening tag that no tag closes is not an element, so it hides none of
+    those after it. An element the text shows as code is not one either.
+    """
+    opened: list[tuple[str, int]] = []
+    spans: list[tuple[int, int]] = []
     for tag in _ELEMENT_TAG_RE.finditer(markdown):
         if not tag["close"]:
-            if depth == 0:
-                start = tag.start()
-            depth += 1
-        elif depth:
-            depth -= 1
-            if depth == 0:
+            opened.append((tag["name"], tag.start()))
+            continue
+        for index in reversed(range(len(opened))):
+            name, start = opened[index]
+            if name == tag["name"]:
+                del opened[index:]
+                while spans and spans[-1][0] > start:
+                    spans.pop()
                 spans.append((start, tag.end()))
-    return spans
+                break
+    in_code = _find_code_spans(markdown, spans)
+    return [span for index, span in enumerate(spans) if index not in in_code]
+
+
+def _find_code_spans(markdown: str, spans: list[tuple[int, int]]) -> set[int]:
+    """Tell which ``spans`` of a Markdown text it shows as code, by their index.
+
+    Python-Markdown decides, since fences, indented blocks and inline code
+    nest in lists, quotes and tables: each span becomes a word, and the words
+    that come out in a ``<code>`` or a ``<pre>`` were in code.
+    """
+    if not spans:
+        return set()
+    # Letters alone, which no extension or highlighter takes apart.
+    words = [f"xmarimobook{str(i).translate(_DIGITS_AS_LETTERS)}x" for i in range(len(spans))]
+    page = BeautifulSoup(convert_markdown(_replace_spans(markdown, spans, words)), "lxml")
+    code = " ".join(tag.get_text() for tag in page.find_all(["code", "pre"]))
+    shown = set(_CODE_WORD_RE.findall(code))
+    return {index for index, word in enumerate(words) if word in shown}
+
+
+_DIGITS_AS_LETTERS = str.maketrans("0123456789", "abcdefghij")
+_CODE_WORD_RE = re.compile(r"xmarimobook[a-j]+x")
+
+
+def _replace_spans(text: str, spans: list[tuple[int, int]], replacements: list[str]) -> str:
+    """Put a replacement in place of each span of ``text``."""
+    parts = []
+    position = 0
+    for (start, end), replacement in zip(spans, replacements, strict=True):
+        parts += [text[position:start], replacement]
+        position = end
+    return "".join([*parts, text[position:]])
 
 
 def _rewrite_markdown_elements(markdown: str, rewrite: Callable[[str], str]) -> str:
@@ -642,19 +680,22 @@ def _rewrite_markdown_elements(markdown: str, rewrite: Callable[[str], str]) -> 
     ``mo.md(f"… {table} …")`` keeps the element's HTML in its Markdown source.
     ``rewrite`` renders HTML. It gets the elements together, so what it names
     by an element's place in the output, as a set of tabs, stays distinct.
+
+    The scripts and style sheets in the elements go after the text, as blocks
+    of their own. Markdown would rewrite them inside a line, and their text
+    can't be escaped.
     """
     spans = _find_elements(markdown)
     if not spans:
         return markdown
     marked = "".join(f"<div data-element>{markdown[start:end]}</div>" for start, end in spans)
     elements = parse_html(rewrite(marked)).select("div[data-element]")
-    parts = []
-    position = 0
-    for (start, end), element in zip(spans, elements, strict=True):
-        element_html = _render_formulas(element.decode_contents().strip())
-        parts += [markdown[position:start], _escape_markdown(element_html)]
-        position = end
-    return "".join([*parts, markdown[position:]])
+    raw = [str(tag.extract()) for element in elements for tag in element(["script", "style"])]
+    rendered = [
+        _escape_markdown(_render_formulas(element.decode_contents().strip()))
+        for element in elements
+    ]
+    return "\n\n".join([_replace_spans(markdown, spans, rendered), *raw])
 
 
 def _render_single_output(
@@ -713,22 +754,6 @@ def _render_mime_bundle(
         )
     if "text/markdown" in data:
         md = _as_str(data["text/markdown"]).strip()
-        # `marimo export ipynb` sometimes downgrades an anywidget mime
-        # bundle to text/markdown with the <marimo-anywidget> tag fully
-        # HTML-escaped (`&lt;marimo-anywidget ...`), as it does any lone UI
-        # element. Detect that and route through the HTML path so the
-        # rewriter can mount it. Without this, the raw tag leaks into the
-        # page as visible escaped text. The rewriter strips standalone
-        # controls (they have no static analog and are typically replaced
-        # by precompute control mounts elsewhere on the page).
-        if md.startswith("&lt;marimo-"):
-            return _render_html_output(
-                html.unescape(md),
-                cell_source=cell_source,
-                widget_defaults=widget_defaults,
-                esm_by_model=esm_by_model,
-                anywidget_ctx=anywidget_ctx,
-            )
         return _rewrite_markdown_elements(
             md,
             partial(
@@ -814,7 +839,7 @@ def _render_html_output(
     # Everything else (plain HTML, marimo wrappers we don't recognize yet)
     # passes through untouched. Wrap in a marker div so downstream CSS can
     # style marimo outputs consistently without affecting hand-authored HTML.
-    return f'<div class="marimo-book-output">\n{stripped}\n</div>'
+    return f'<div class="marimo-book-output">\n{_render_formulas(stripped)}\n</div>'
 
 
 def _render_image(payload: str, mime: str) -> str:

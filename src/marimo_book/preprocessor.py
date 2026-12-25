@@ -483,7 +483,8 @@ def _book_signature(book: Book, *, book_dir: Path | None = None) -> str:
 # arithmatex markup; bodies rendered before show their source.
 # "13": callouts, accordions, stats and tables render wherever in an output they
 # sit, the text of an mo.md included, and a lone mo.ui.table keeps its label;
-# bodies rendered before leave them out or show their source.
+# bodies rendered before leave them out or show their source. HTML that an
+# mo.md writes about stays text; bodies rendered before may run it.
 _RENDER_OUTPUT_VERSION = "13"
 
 

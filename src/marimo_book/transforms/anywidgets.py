@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import ast
 import hashlib
-import html
 import json
 import re
 from collections.abc import Callable
@@ -311,18 +310,7 @@ def _rewrap_mime_renderer(node: Tag, soup: BeautifulSoup) -> None:
     """
     mime = _decode_attr_string(node.get("data-mime"))
     data = _decode_attr_string(node.get("data-data"))
-    rendered = None
-    if mime in ("text/markdown", "text/html") and data is not None:
-        # An anywidget (or any marimo custom element) placed inside
-        # mo.vstack & co. arrives here as *escaped* markup under a text mime —
-        # the same downgrade `_render_mime_bundle` handles for top-level
-        # outputs. Unescape it so the later passes see a real
-        # <marimo-anywidget> to rewrap instead of a <pre> of angle brackets.
-        unescaped = html.unescape(data).strip()
-        if unescaped.startswith("<marimo-"):
-            rendered = unescaped
-    if rendered is None:
-        rendered = render_mime_fragment(mime, data) if mime and data is not None else None
+    rendered = render_mime_fragment(mime, data) if mime and data is not None else None
     if not rendered:
         node.decompose()
         return
@@ -476,9 +464,8 @@ def _tab_set_key(labels: list[str], cell_source: str, ordinal: int) -> str:
     The ids must differ between the sets of a page and stay put across
     builds (cached bodies, precompute's per-value outputs), so the key
     hashes the cell's source and the set's labels and adds the set's place
-    in the output. A set marimo emits as a cell's own output has no
-    ``<marimo-ui-element>`` wrapper, so marimo's object id is not at hand,
-    and the element itself holds ids marimo draws at random.
+    in the output. The ids marimo writes on the element and its wrapper are
+    drawn at random on every export.
     """
     digest = hashlib.sha1("\0".join([cell_source, *labels]).encode()).hexdigest()[:10]
     return f"{digest}_{ordinal}"

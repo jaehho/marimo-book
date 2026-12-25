@@ -108,6 +108,48 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(mo):
+    mo.md(f"{'&lt;marimo-notebook&gt;'} is **no** tag, &lt;script&gt;run()&lt;/script&gt;.")
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.hstack(
+        [
+            mo.ui.table([{"cell": mo.md("&lt;script&gt;cell()&lt;/script&gt;")}], selection=None),
+            mo.stat(1, slot=mo.md("<b>Slot</b> **that starts with a tag**")),
+        ]
+    )
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(f"""
+    A tag nothing closes, <marimo-accordion data-x='1'>, and one in code,
+    `<marimo-callout-output data-kind='1'>`, then {mo.callout("After unclosed tags")}
+
+    `<marimo-callout-output data-html='"inline"'></marimo-callout-output>`
+
+    1. An item with a fence
+
+        ```html
+        <marimo-callout-output data-html='"fenced"'></marimo-callout-output>
+        <marimo-tex class="arithmatex">||(q_1||)</marimo-tex>
+        ```
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    _raw = "<style>.a > b { content: '*_x_*' }</style><script>g = 1 < 2 && '*y*';</script>"
+    mo.md(f"Mid-line {mo.callout(mo.Html(_raw + 'Styled callout'))} and on.")
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
     mo.ui.table([{"n": n} for n in range(150)], pagination=False, label="All the rows")
     return
 

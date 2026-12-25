@@ -45,7 +45,8 @@ def test_every_formula_is_typeset_once(page: BeautifulSoup) -> None:
         r"\(e_1\)",
         r"\(f_1\)",
     ]
-    assert "||" not in page.get_text()
+    for code in page.find_all("code"):
+        assert not code.select(".arithmatex")
 
 
 def test_elements_in_the_text_of_an_md_render(page: BeautifulSoup) -> None:
@@ -85,7 +86,7 @@ def test_an_accordion_shows_its_labels_and_opens_the_expanded_item(page: Beautif
 
 
 def test_a_stat_shows_its_value_label_caption_and_slot(page: BeautifulSoup) -> None:
-    first, second = page.select(".marimo-book-stat")
+    first, second = page.select(".marimo-book-stat")[:2]
     assert first.get_text(" ", strip=True) == "Synapses 1,234.13 ▲ up"
     assert first.select_one(".marimo-book-stat-good")
     assert second.get_text(" ", strip=True) == r"many Slot: \(e_1\)"
@@ -100,8 +101,38 @@ def test_a_lone_table_shows_its_label_and_its_cells(page: BeautifulSoup) -> None
 def test_no_element_shows_as_source_or_draws_nothing(page: BeautifulSoup) -> None:
     assert "data-initial-value" not in page.get_text()
     left = {tag.name for tag in page.find_all(re.compile("^marimo-"))}
-    # A control has no static form; it is left out of sight.
-    assert left <= {"marimo-range-slider"}
+    # A control has no static form; it is left out of sight. The accordion is
+    # the tag that a text of the notebook opens and never closes.
+    assert left <= {"marimo-range-slider", "marimo-accordion"}
+
+
+def test_html_that_a_text_writes_about_stays_text(page: BeautifulSoup) -> None:
+    text = page.get_text()
+    assert "<marimo-notebook> is no tag, <script>run()</script>." in text
+    assert "<script>cell()</script>" in text
+    assert [tag.string for tag in page.find_all("script")] == ["g = 1 < 2 && '*y*';"]
+
+
+def test_markdown_that_starts_with_a_tag_renders(page: BeautifulSoup) -> None:
+    slot = page.select_one(".marimo-book-stat-slot strong", string="that starts with a tag")
+    assert slot.get_text() == "that starts with a tag"
+
+
+def test_elements_shown_as_code_stay_as_written(page: BeautifulSoup) -> None:
+    code = [tag.get_text() for tag in page.find_all("code")]
+    assert """<marimo-callout-output data-html='"inline"'></marimo-callout-output>""" in code
+    fence = next(text for text in code if "fenced" in text)
+    assert """<marimo-callout-output data-html='"fenced"'></marimo-callout-output>""" in fence
+    assert '<marimo-tex class="arithmatex">||(q_1||)</marimo-tex>' in fence
+
+
+def test_an_unclosed_tag_hides_no_element_after_it(page: BeautifulSoup) -> None:
+    assert _callout(page, "After unclosed tags") == "After unclosed tags"
+
+
+def test_scripts_and_styles_inside_a_line_stay_as_written(page: BeautifulSoup) -> None:
+    assert page.find("style", string=".a > b { content: '*_x_*' }")
+    assert _callout(page, "Styled callout") == "Styled callout"
 
 
 def test_only_a_long_table_without_pages_scrolls(page: BeautifulSoup) -> None:

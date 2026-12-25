@@ -238,7 +238,8 @@ Vega → `<div class="marimo-book-vega" data-spec>` hydrated by
 Plotly) and `rewrite_anywidget_html` rewraps the custom elements, wherever in
 an output they sit: `_rewrap_nested` first unpacks those that carry HTML in
 their attributes (callouts, accordions, tables, …), and
-`_rewrite_markdown_elements` finds the ones in the text of an `mo.md`. A new
+`_rewrite_markdown_elements` finds the ones in the text of an `mo.md`, but for
+those the text shows as code. A new
 element that carries HTML goes in `carriers` there. When you
 add support for another MIME type, bump `_RENDER_OUTPUT_VERSION` in
 `preprocessor.py` so committed `_rendered/` bodies re-render. The docs

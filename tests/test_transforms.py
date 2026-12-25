@@ -12,7 +12,6 @@ from marimo_book.launch_buttons import render_button_row
 from marimo_book.transforms.callouts import render_callout_html
 from marimo_book.transforms.marimo_export import (
     _render_markdown_cell,
-    _render_mime_bundle,
     cells_to_markdown,
     export_notebook,
 )
@@ -531,29 +530,6 @@ def test_markdown_cell_passes_through_when_no_byline() -> None:
     cell = {"cell_type": "markdown", "source": "# Title\n\nJust prose, no byline.\n"}
     out = _render_markdown_cell(cell, strip_duplicate_title=False)
     assert out == "# Title\n\nJust prose, no byline."
-
-
-def test_anywidget_escaped_under_text_markdown_routes_to_html() -> None:
-    """Regression: marimo export sometimes downgrades anywidget HTML to a
-    text/markdown bundle with the <marimo-anywidget> tag fully escaped.
-    The mime-bundle picker must detect that, unescape, and run the
-    rewriter so the static mount div is emitted."""
-    bundle = {
-        "text/markdown": (
-            "&lt;marimo-anywidget data-initial-value=&#x27;{&amp;quot;model_id"
-            "&amp;quot;:&amp;quot;abc&amp;quot;}&#x27; "
-            "data-js-url=&#x27;&amp;quot;data:text/javascript;base64,QQ==&amp;quot;&#x27;"
-            "&gt;&lt;/marimo-anywidget&gt;"
-        ),
-    }
-    out = _render_mime_bundle(
-        bundle,
-        cell_source="canvas = mo.ui.anywidget(ScatterWidget(height=320))",
-    )
-    assert 'class="marimo-book-anywidget"' in out
-    assert "&lt;marimo-anywidget" not in out
-    # Literal kwarg from cell source seeds initial state.
-    assert '"height": 320' in out
 
 
 # --- export timeout ----------------------------------------------------------

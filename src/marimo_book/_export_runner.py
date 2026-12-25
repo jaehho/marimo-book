@@ -25,8 +25,8 @@ Three outputs differ from marimo's export, which writes for Jupyter: a cell
 skipped because an ancestor called ``mo.stop`` gets no output, where marimo's
 ipynb writes it as an ``error`` (see :func:`_drop_stopped_errors`); marimo's
 elements stay as marimo wrote them, where its ipynb rewrites or drops some (see
-:func:`_hide_marimo_tags`); and an ``mo.ui.table`` keeps its label (see
-:func:`_keep_table_elements`).
+:func:`_hide_marimo_tags`); and a UI element is output as the notebook shows
+it (see :func:`_output_ui_elements_as_html`).
 
 Deliberately imports ONLY marimo (no marimo_book): under ``--sandbox`` it
 runs inside marimo's ``uv run --isolated`` environment, where marimo-book is
@@ -122,16 +122,19 @@ def _restore_marimo_tags(ipynb: str) -> str:
     return _HIDDEN_TAG_RE.sub(r"<\1marimo-", ipynb)
 
 
-def _keep_table_elements() -> None:
-    """Let a cell that is a lone ``mo.ui.table`` output its element.
+def _output_ui_elements_as_html() -> None:
+    """Let a UI element that is a cell's output be written as its HTML.
 
-    For an export marimo writes such a cell as its data's ``_repr_html_``,
-    or the ``str`` of a list, without the table's label. The element, which
-    a table in a layout or a tab is written as anyway, has both.
+    For an export marimo writes it as Markdown whose text is the escaped HTML,
+    which the page build can't tell from an ``mo.md`` that writes about HTML.
+    It writes a lone ``mo.ui.table`` as its data's ``_repr_html_``, or the
+    ``str`` of a list, without the table's label.
     """
+    from marimo._plugins.ui._core.ui_element import UIElement
     from marimo._plugins.ui._impl.table import table
 
-    table._mime_ = lambda self: ("text/html", self.text)
+    for element in (UIElement, table):
+        element._mime_ = lambda self: ("text/html", self.text)
 
 
 def _serialize_states(session_view) -> dict:
@@ -230,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__mp_main__":
     # The kernel's process. marimo starts it with multiprocessing's spawn, which
     # imports this script there under this name before the notebook runs.
-    _keep_table_elements()
+    _output_ui_elements_as_html()
 
 if __name__ == "__main__":
     sys.exit(main())
