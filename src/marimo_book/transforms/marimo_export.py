@@ -37,9 +37,8 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
-from bs4 import BeautifulSoup
-
 from .anywidgets import contains_anywidget, rewrite_anywidget_html
+from .callouts import parse_html
 from .images import ImageOptions, ImageStore, externalize_images
 from .mime_outputs import (
     MIMEBUNDLE_MIME,
@@ -648,7 +647,7 @@ def _rewrite_markdown_elements(markdown: str, rewrite: Callable[[str], str]) -> 
     if not spans:
         return markdown
     marked = "".join(f"<div data-element>{markdown[start:end]}</div>" for start, end in spans)
-    elements = BeautifulSoup(rewrite(marked), "lxml").select("div[data-element]")
+    elements = parse_html(rewrite(marked)).select("div[data-element]")
     parts = []
     position = 0
     for (start, end), element in zip(spans, elements, strict=True):

@@ -30,13 +30,22 @@ _KIND_MAP = {
 }
 
 
+def parse_html(raw_html: str) -> BeautifulSoup:
+    """Parse an output's HTML, however long its attributes are.
+
+    lxml drops an attribute over 10 MB by default, and a video or an image
+    travels in one as a data URL.
+    """
+    return BeautifulSoup(raw_html, "lxml", huge_tree=True)
+
+
 def render_callout_html(raw_html: str) -> str | None:
     """Return Material admonition HTML for a ``<marimo-callout-output>``.
 
     Returns ``None`` if the input is not a recognizable callout output — the
     caller should then pass the raw HTML through.
     """
-    soup = BeautifulSoup(raw_html, "lxml")
+    soup = parse_html(raw_html)
     node = soup.find("marimo-callout-output")
     if node is None:
         return None

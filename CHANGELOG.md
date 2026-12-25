@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A cell that is a lone `mo.ui.table` shows its label and marimo's columns.**
   It showed the data's own HTML, or the Python source of a list, and no label.
   An `mo.md` in a table's cell is rendered too.
+- **An output with an attribute over 10 MB keeps it.** A large inline video or
+  image next to one of marimo's elements was dropped. This needs
+  beautifulsoup4 4.14.3 or later.
 - **A lone control no longer shows its HTML source.** `mo.ui.range_slider`,
   `mo.ui.date` and others that marimo-book did not list by name did.
 - **A callout keeps a `<` in its text, and one that holds a table renders.**

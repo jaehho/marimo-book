@@ -33,7 +33,7 @@ from typing import Any
 from bs4 import BeautifulSoup
 from bs4.element import Tag
 
-from .callouts import render_callout_html
+from .callouts import parse_html, render_callout_html
 from .mime_outputs import render_json_output, render_mime_fragment
 from .stats import render_stat
 from .tables import render_table, table_columns
@@ -112,7 +112,7 @@ def rewrite_anywidget_html(
     if not contains_anywidget(raw_html):
         return raw_html
 
-    soup = BeautifulSoup(raw_html, "lxml")
+    soup = parse_html(raw_html)
     classes_used, literal_state = _extract_widget_state(cell_source) if cell_source else ([], {})
     defaults: dict = {}
     if widget_defaults:
@@ -492,7 +492,7 @@ def _open_tab_index(raw: str | None, tab_count: int) -> int:
 
 def _parse_fragment(fragment_html: str) -> list:
     """Parse an HTML fragment into its top-level nodes."""
-    fragment = BeautifulSoup(fragment_html, "lxml")
+    fragment = parse_html(fragment_html)
     body = fragment.find("body")
     return list(body.children) if body is not None else list(fragment.children)
 

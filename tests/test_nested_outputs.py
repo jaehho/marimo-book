@@ -6,6 +6,8 @@ or drops some of the elements before the page build sees them.
 
 from __future__ import annotations
 
+import html
+import json
 import re
 from pathlib import Path
 
@@ -100,6 +102,15 @@ def test_no_element_shows_as_source_or_draws_nothing(page: BeautifulSoup) -> Non
     left = {tag.name for tag in page.find_all(re.compile("^marimo-"))}
     # A control has no static form; it is left out of sight.
     assert left <= {"marimo-range-slider"}
+
+
+def test_an_element_beside_a_large_video_keeps_it() -> None:
+    # lxml drops an attribute over 10 MB unless told not to.
+    video = f"<video src='data:video/mp4;base64,{'A' * 10_100_000}'></video>"
+    callout = f"<marimo-callout-output data-html='{html.escape(json.dumps(video))}'>"
+    out = rewrite_anywidget_html(f"<div>{video}{callout}</marimo-callout-output><i>after</i></div>")
+    assert len(out) > 20_200_000
+    assert "<i>after</i>" in out
 
 
 def test_a_table_that_does_not_decode_stops_no_other_element() -> None:
