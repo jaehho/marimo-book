@@ -167,7 +167,7 @@ class Images(BaseModel):
     raster images to WebP (alpha preserved), downscales anything wider than
     ``max_width``, writes the result once to ``assets/img/<sha256>.<ext>`` and
     points the page at it with ``loading="lazy"`` and intrinsic dimensions.
-    SVG and GIF pass through unchanged (vector / animation) but are still
+    SVG, GIF, and WebM and MP4 movies pass through unchanged but are still
     externalized and de-duplicated. Files are cached alongside the anywidget
     buffers (``.marimo_book_cache/img/``, ``_rendered/img/`` for
     ``mode: cached`` pages).

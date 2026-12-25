@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import html
 import io
 import json
 import re
@@ -153,6 +154,29 @@ def test_externalize_leaves_tiny_images_inline_and_svg_as_files(tmp_path: Path) 
     assert tiny in out  # below min_bytes → untouched
     (name,) = referenced_image_names(out)
     assert name.endswith(".svg") and store.path(name).read_bytes() == svg
+
+
+def test_externalize_moves_movies_to_files_with_their_bytes_unchanged(tmp_path: Path) -> None:
+    store = ImageStore(tmp_path / "img")
+    webm, mp4 = b"\x1a\x45\xdf\xa3" + b"w" * 6000, b"\0\0\0\x18ftyp" + b"m" * 6000
+    state = html.escape(json.dumps({"pictures": [_uri(webm, "video/webm")]}), quote=True)
+    page = (
+        f'<div class="marimo-book-anywidget" data-initial-value="{state}"></div>\n'
+        f'<video src="{_uri(mp4, "video/mp4")}" controls=""></video>\n'
+        f"```python\n{_uri(webm, 'video/webm')}\n```"
+    )
+    out = externalize_images(page, store, OPTS)
+    assert out.count("data:video/") == 1  # the source on display stays as written
+    names = {Path(name).suffix: name for name in referenced_image_names(out)}
+    assert store.path(names[".webm"]).read_bytes() == webm
+    assert store.path(names[".mp4"]).read_bytes() == mp4
+    localized = localize_asset_urls(out, Path("part/sub/Chapter.md"))
+    value = html.unescape(re.search(r'data-initial-value="([^"]*)"', localized).group(1))
+    assert json.loads(value) == {"pictures": [f"../../../{image_rel_url(names['.webm'])}"]}
+    assert externalize_images(page, store, OPTS) == out
+    assert not stage_referenced_images(out, tmp_path / "docs", [store])
+    store.prune(set())
+    assert not list(store.root.iterdir())
 
 
 def test_externalize_disabled_is_a_no_op(tmp_path: Path) -> None:
@@ -312,12 +336,10 @@ def test_externalize_never_resizes_images_inside_iframe_srcdoc(tmp_path: Path) -
     """nilearn's brainsprite (view_img) slices its sprite mosaic by fixed
     pixel geometry inside an <iframe srcdoc>; a resized sprite renders
     garbled. Compress + externalize, but keep the dimensions."""
-    import html as _html
-
     store = ImageStore(tmp_path / "img")
     wide = _png(3000, 600)
     inner = f'<html><body><img id="sprite" src="{_uri(wide)}"></body></html>'
-    page = f'<p>before</p><iframe srcdoc="{_html.escape(inner, quote=True)}"></iframe><img src="{_uri(wide)}">'
+    page = f'<p>before</p><iframe srcdoc="{html.escape(inner, quote=True)}"></iframe><img src="{_uri(wide)}">'
     out = externalize_images(page, store, ImageOptions(max_width=1600))
     names = referenced_image_names(out)
     assert len(names) == 2  # same payload, two policies → two files
@@ -328,6 +350,6 @@ def test_externalize_never_resizes_images_inside_iframe_srcdoc(tmp_path: Path) -
     assert sorted(sizes.values()) == [(1600, 320), (3000, 600)]
     # The full-size one is the srcdoc's, the resized one the page's own <img>.
     srcdoc = re.search(r'srcdoc="([^"]*)"', out).group(1)
-    (in_srcdoc,) = referenced_image_names(_html.unescape(srcdoc))
+    (in_srcdoc,) = referenced_image_names(html.unescape(srcdoc))
     assert sizes[in_srcdoc] == (3000, 600)
     assert "data:image" not in out

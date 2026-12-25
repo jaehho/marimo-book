@@ -479,7 +479,9 @@ def _book_signature(book: Book, *, book_dir: Path | None = None) -> str:
 # marimo's elements, which draw nothing on a static page.
 # "11": a cell skipped because an ancestor called mo.stop has no output and
 # is no cell error; bodies rendered before show a traceback for it.
-_RENDER_OUTPUT_VERSION = "11"
+# "12": inline movies are externalized to assets/img/ like images; bodies
+# rendered before carry them as base64 data: URIs.
+_RENDER_OUTPUT_VERSION = "12"
 
 
 def _pyodide_version() -> str | None:

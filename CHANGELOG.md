@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that folder named in `book.yml`, the book resolves the path from it too and
   writes the page link relative to the page, so one link works in
   `marimo edit <folder>` and on the site.
+- **Inline movies become files, as images do.** A WebM or MP4 movie in a
+  `data:` URI, from `mo.video` or in an anywidget's state, moves to
+  `assets/img/<sha256>.<ext>` with its bytes unchanged, so a page no longer
+  carries it. A widget script that tells a movie by its `data:video/` prefix
+  must accept a path that ends in `.webm` or `.mp4` too. `images.enabled:
+  false` keeps movies inline. Cached pages re-render once; run
+  `marimo-book render` for committed `_rendered/` bodies.
 
 ### Fixed
 
