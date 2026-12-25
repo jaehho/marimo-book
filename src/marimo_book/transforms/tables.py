@@ -126,12 +126,13 @@ def render_table(
     and scrolls in a box as marimo's does.
     """
     scrolls = not paginated and len(rows) > MAX_ROWS_WITHOUT_SCROLLING
-    scroll_class = " marimo-book-table-scrolls" if scrolls else ""
-    parts = [f'<div class="marimo-book-table{scroll_class}">']
+    parts = ['<div class="marimo-book-table">']
     if label_html:
         parts.append(f'<div class="marimo-book-label">{label_html}</div>')
     if columns:
         digits = fraction_digits(rows, columns)
+        if scrolls:
+            parts.append('<div class="marimo-book-table-scrolls">')
         parts.append("<table><thead><tr>")
         parts += [f"<th{_align(column)}>{html.escape(column.name)}</th>" for column in columns]
         parts.append("</tr></thead><tbody>")
@@ -144,6 +145,8 @@ def render_table(
             )
             parts.append(f"<tr>{''.join(cells)}</tr>")
         parts.append("</tbody></table>")
+        if scrolls:
+            parts.append("</div>")
     rows_line = (
         "Rows show only in a running notebook"
         if lazy

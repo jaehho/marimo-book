@@ -555,13 +555,21 @@
 }
 
 /* A long table without pages scrolls under its header, 15 rows or so at a
- * time, as marimo's does. Material's script wraps the table in the box, and
- * the header sticks to it only if the table itself clips nothing. */
-.md-typeset .marimo-book-table-scrolls .md-typeset__scrollwrap {
+ * time, as marimo's does. The header sticks to the nearest box that scrolls
+ * or clips, so neither the table nor the wrappers Material's script puts
+ * around it may do so. */
+.md-typeset .marimo-book-table-scrolls {
   max-height: 30rem;
   overflow: auto;
 }
-.md-typeset .marimo-book-table-scrolls .md-typeset__table table {
+.md-typeset .marimo-book-table-scrolls .md-typeset__scrollwrap,
+.md-typeset .marimo-book-table-scrolls .md-typeset__table {
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+.md-typeset .marimo-book-table-scrolls table {
+  max-width: none;
   overflow: visible;
 }
 .md-typeset .marimo-book-table-scrolls thead th {
