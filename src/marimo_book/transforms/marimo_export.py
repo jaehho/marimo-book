@@ -623,45 +623,52 @@ def _find_elements(markdown: str) -> list[tuple[int, int]]:
     """Locate the outermost marimo elements in a Markdown text.
 
     An opening tag that no tag closes is not an element, so it hides none of
-    those after it. An element the text shows as code is not one either.
+    those after it. A tag the text shows as code opens none either.
     """
-    opened: list[tuple[str, int]] = []
+    tags = list(_ELEMENT_TAG_RE.finditer(markdown))
     spans: list[tuple[int, int]] = []
-    for tag in _ELEMENT_TAG_RE.finditer(markdown):
-        if not tag["close"]:
-            opened.append((tag["name"], tag.start()))
+    for index, tag in enumerate(tags):
+        if tag["close"] or (spans and tag.start() < spans[-1][1]):
             continue
-        for index in reversed(range(len(opened))):
-            name, start = opened[index]
-            if name == tag["name"]:
-                del opened[index:]
-                while spans and spans[-1][0] > start:
-                    spans.pop()
-                spans.append((start, tag.end()))
-                break
-    in_code = _find_code_spans(markdown, spans)
-    return [span for index, span in enumerate(spans) if index not in in_code]
+        end = _find_element_end(tags[index:])
+        if end is not None and not _is_in_code(markdown, spans, tags[index:]):
+            spans.append((tag.start(), end))
+    return spans
 
 
-def _find_code_spans(markdown: str, spans: list[tuple[int, int]]) -> set[int]:
-    """Tell which ``spans`` of a Markdown text it shows as code, by their index.
+def _find_element_end(tags: list[re.Match[str]]) -> int | None:
+    """Tell where the element that the first of ``tags`` opens ends, if it does."""
+    depth = 0
+    for tag in tags:
+        if tag["name"] == tags[0]["name"]:
+            depth += -1 if tag["close"] else 1
+            if depth == 0:
+                return tag.end()
+    return None
+
+
+def _is_in_code(markdown: str, elements: list[tuple[int, int]], tags: list[re.Match[str]]) -> bool:
+    """Tell whether Markdown shows the first of ``tags`` as code.
 
     Python-Markdown decides, since fences, indented blocks and inline code
-    nest in lists, quotes and tables: each span becomes a word, and the words
-    that come out in a ``<code>`` or a ``<pre>`` were in code.
+    nest in lists, quotes and tables: the tag becomes a word, which comes out
+    in a ``<code>`` or a ``<pre>`` if it was in code. The ``elements`` before
+    the tag and the ``tags`` after it become words too, as their HTML is not
+    the text's own.
     """
-    if not spans:
-        return set()
+    spans = [*elements, *(tag.span() for tag in tags)]
+    words = ["x"] * len(spans)
     # Letters alone, which no extension or highlighter takes apart.
-    words = [f"xmarimobook{str(i).translate(_DIGITS_AS_LETTERS)}x" for i in range(len(spans))]
-    page = BeautifulSoup(convert_markdown(_replace_spans(markdown, spans, words)), "lxml")
-    code = " ".join(tag.get_text() for tag in page.find_all(["code", "pre"]))
-    shown = set(_CODE_WORD_RE.findall(code))
-    return {index for index, word in enumerate(words) if word in shown}
+    words[len(elements)] = "marimobooktag"
+    probe = _replace_spans(markdown, spans, words)
+    # HTML in a <pre> or <code> that the text itself writes is not code.
+    probe = _RAW_PRE_RE.sub(r"\1div", _RAW_CODE_RE.sub(r"\1span", probe))
+    page = BeautifulSoup(convert_markdown(probe), "lxml")
+    return any("marimobooktag" in code.get_text() for code in page.find_all(["code", "pre"]))
 
 
-_DIGITS_AS_LETTERS = str.maketrans("0123456789", "abcdefghij")
-_CODE_WORD_RE = re.compile(r"xmarimobook[a-j]+x")
+_RAW_PRE_RE = re.compile(r"(</?)pre\b", re.IGNORECASE)
+_RAW_CODE_RE = re.compile(r"(</?)code\b", re.IGNORECASE)
 
 
 def _replace_spans(text: str, spans: list[tuple[int, int]], replacements: list[str]) -> str:

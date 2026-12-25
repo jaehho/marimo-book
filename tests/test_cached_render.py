@@ -263,6 +263,16 @@ def test_render_body_sig_changes_with_render_output_version(tmp_path: Path) -> N
     assert sig_a != sig_b
 
 
+def test_bodies_that_may_run_escaped_html_are_stale(tmp_path: Path) -> None:
+    """Version 13 could turn HTML that an ``mo.md`` writes about into a live script."""
+    from marimo_book.preprocessor import _render_body_signature
+
+    book = _book_with_cached_nb(tmp_path)
+    with patch("marimo_book.preprocessor._RENDER_OUTPUT_VERSION", "13"):
+        old = _render_body_signature(book)
+    assert _render_body_signature(book) != old
+
+
 # --- strict gate: a stale cached page must fail CI, not silently execute -----
 
 

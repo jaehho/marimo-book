@@ -143,6 +143,20 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(mo):
+    mo.md(f"""
+    A `<marimo-callout-output>` opens {mo.callout("Between two mentions")} and closes:
+
+    ```html
+    </marimo-callout-output>
+    ```
+
+    Raw <pre>{mo.callout("In a raw pre")}</pre>
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
     _raw = "<style>.a > b { content: '*_x_*' }</style><script>g = 1 < 2 && '*y*';</script>"
     mo.md(f"Mid-line {mo.callout(mo.Html(_raw + 'Styled callout'))} and on.")
     return

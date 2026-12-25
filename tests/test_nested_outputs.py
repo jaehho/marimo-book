@@ -130,14 +130,24 @@ def test_an_unclosed_tag_hides_no_element_after_it(page: BeautifulSoup) -> None:
     assert _callout(page, "After unclosed tags") == "After unclosed tags"
 
 
+def test_an_element_between_two_tags_in_code_renders(page: BeautifulSoup) -> None:
+    assert _callout(page, "Between two mentions") == "Between two mentions"
+
+
+def test_an_element_in_a_pre_the_text_writes_renders(page: BeautifulSoup) -> None:
+    assert page.select_one("pre .marimo-book-callout").get_text(strip=True) == "In a raw pre"
+
+
 def test_scripts_and_styles_inside_a_line_stay_as_written(page: BeautifulSoup) -> None:
     assert page.find("style", string=".a > b { content: '*_x_*' }")
     assert _callout(page, "Styled callout") == "Styled callout"
 
 
 def test_only_a_long_table_without_pages_scrolls(page: BeautifulSoup) -> None:
-    scrolling = page.select(".marimo-book-table-scrolls")
-    assert [len(table.select("tbody tr")) for table in scrolling] == [150]
+    boxes = page.select(".marimo-book-table-scrolls")
+    assert [len(box.select("tbody tr")) for box in boxes] == [150]
+    # Its label and row count stay in sight, out of the box.
+    assert [child.name for child in boxes[0].children] == ["table"]
 
 
 def test_an_element_beside_a_large_video_keeps_it() -> None:
