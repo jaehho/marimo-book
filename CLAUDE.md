@@ -235,7 +235,11 @@ become `<marimo-json-output>` / `<marimo-mime-renderer>` custom elements.
 `transforms/mime_outputs.py` renders them statically (JSON → `<ul>` tree;
 Vega → `<div class="marimo-book-vega" data-spec>` hydrated by
 `marimo_book.js` via vega-embed from jsdelivr, same lazy-CDN pattern as
-Plotly) and `rewrite_anywidget_html` rewraps the custom elements. When you
+Plotly) and `rewrite_anywidget_html` rewraps the custom elements, wherever in
+an output they sit: `_rewrap_nested` first unpacks those that carry HTML in
+their attributes (callouts, accordions, tables, …), and
+`_rewrite_markdown_elements` finds the ones in the text of an `mo.md`. A new
+element that carries HTML goes in `carriers` there. When you
 add support for another MIME type, bump `_RENDER_OUTPUT_VERSION` in
 `preprocessor.py` so committed `_rendered/` bodies re-render. The docs
 Widgets page demos both; the docs CI job installs `altair` for it.

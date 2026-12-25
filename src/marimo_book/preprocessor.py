@@ -481,7 +481,10 @@ def _book_signature(book: Book, *, book_dir: Path | None = None) -> str:
 # is no cell error; bodies rendered before show a traceback for it.
 # "12": formulas in HTML outputs (mo.vstack, table labels, callouts, tabs) are
 # arithmatex markup; bodies rendered before show their source.
-_RENDER_OUTPUT_VERSION = "12"
+# "13": callouts, accordions, stats and tables render wherever in an output they
+# sit, the text of an mo.md included, and a lone mo.ui.table keeps its label;
+# bodies rendered before leave them out or show their source.
+_RENDER_OUTPUT_VERSION = "13"
 
 
 def _pyodide_version() -> str | None:

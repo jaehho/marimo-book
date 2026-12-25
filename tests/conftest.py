@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
+import markdown
 import pytest
+from bs4 import BeautifulSoup
+
+from marimo_book.shell import markdown_extensions
+from marimo_book.transforms.marimo_export import cells_to_markdown, export_notebook
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -20,3 +26,21 @@ def _offline_pyodide_lock(monkeypatch: pytest.MonkeyPatch) -> None:
     deterministic and never touch the network.
     """
     monkeypatch.setenv("MARIMO_PYODIDE_LOCK_FILE", str(FIXTURES / "pyodide-lock.json"))
+
+
+@pytest.fixture(scope="session")
+def build_page() -> Callable[[Path], BeautifulSoup]:
+    """Run a notebook and return its page as mkdocs would write it."""
+
+    def _build(notebook: Path) -> BeautifulSoup:
+        names, configs = [], {}
+        for extension in markdown_extensions():
+            settings = extension if isinstance(extension, dict) else {extension: {}}
+            names.extend(settings)
+            configs.update(settings)
+        body = cells_to_markdown(export_notebook(notebook))
+        return BeautifulSoup(
+            markdown.markdown(body, extensions=names, extension_configs=configs), "lxml"
+        )
+
+    return _build

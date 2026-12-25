@@ -21,11 +21,12 @@ binary buffers, ``_css``), which the ipynb likewise never carries. With
 :func:`marimo_book.transforms.widget_state.load_widget_states` reads so the
 static page can start each widget from the values the kernel rendered.
 
-Two outputs differ from marimo's export: a cell skipped because an ancestor
-called ``mo.stop`` gets no output, where marimo's ipynb writes it as an
-``error`` (see :func:`_drop_stopped_errors`), and the formulas of an HTML
-output stay tagged, where marimo's ipynb writes them as ``$…$`` (see
-:func:`_keep_formulas_tagged`).
+Three outputs differ from marimo's export, which writes for Jupyter: a cell
+skipped because an ancestor called ``mo.stop`` gets no output, where marimo's
+ipynb writes it as an ``error`` (see :func:`_drop_stopped_errors`); marimo's
+elements stay as marimo wrote them, where its ipynb rewrites or drops some (see
+:func:`_hide_marimo_tags`); and an ``mo.ui.table`` keeps its label (see
+:func:`_keep_table_elements`).
 
 Deliberately imports ONLY marimo (no marimo_book): under ``--sandbox`` it
 runs inside marimo's ``uv run --isolated`` environment, where marimo-book is
@@ -50,11 +51,9 @@ _VIRTUAL_PREFIXES = ("/@file/", "./@file/")
 # The ``ename`` marimo's ipynb export gives a cell it skipped because an
 # ancestor called ``mo.stop``: the tag of ``MarimoAncestorStoppedError``.
 _ANCESTOR_STOPPED = "ancestor-stopped"
-# The tag :func:`_keep_formulas_tagged` gives a formula. The page build reads
-# it in ``transforms/marimo_export.py::_render_formulas``.
-_FORMULA_TAG = "marimo-book-tex"
-# The whole tag name: ``<marimo-text>`` is an input box.
-_MARIMO_TEX_RE = re.compile(r"(</?)marimo-tex(?=[\s>])")
+_HTML_MIME_TYPES = {"text/html", "text/markdown", "application/vnd.marimo+mimebundle"}
+_MARIMO_TAG_RE = re.compile(r"<(/?)marimo-")
+_HIDDEN_TAG_RE = re.compile(r"<(/?)hidden-by-marimo-book-")
 
 
 def _esm_data_url(url: str) -> str | None:
@@ -95,19 +94,44 @@ def _drop_stopped_errors(ipynb: str) -> str:
     return json.dumps(notebook)
 
 
-def _keep_formulas_tagged(session_view) -> None:
-    """Rename ``<marimo-tex>`` in the HTML outputs, so the export keeps it.
+def _hide_marimo_tags(session_view) -> None:
+    """Rename marimo's elements in the outputs, so the export leaves them alone.
 
     marimo's ipynb export rewrites each ``<marimo-tex>`` to ``$…$``, which
-    Jupyter typesets. The page build passes an HTML output through as raw
-    HTML, where nothing reads ``$…$``, and it can't tell a formula from two
-    prices by then. The export leaves a tag of another name alone.
+    Jupyter typesets, and drops the HTML of a MIME bundle that holds any
+    other of its elements, which Jupyter can't draw. The page build draws
+    them itself, and it can't tell a ``$…$`` formula from two prices.
+    :func:`_restore_marimo_tags` gives the elements their names back.
     """
+
+    def _hide(data):
+        if isinstance(data, str):
+            return _MARIMO_TAG_RE.sub(r"<\1hidden-by-marimo-book-", data)
+        if isinstance(data, dict):
+            return {mime: _hide(content) for mime, content in data.items()}
+        return data
+
     for notification in session_view.cell_notifications.values():
         output = notification.output
-        if output is None or output.mimetype != "text/html" or not isinstance(output.data, str):
-            continue
-        output.data = _MARIMO_TEX_RE.sub(rf"\1{_FORMULA_TAG}", output.data)
+        if output is not None and output.mimetype in _HTML_MIME_TYPES:
+            output.data = _hide(output.data)
+
+
+def _restore_marimo_tags(ipynb: str) -> str:
+    """Undo :func:`_hide_marimo_tags` in the exported notebook."""
+    return _HIDDEN_TAG_RE.sub(r"<\1marimo-", ipynb)
+
+
+def _keep_table_elements() -> None:
+    """Let a cell that is a lone ``mo.ui.table`` output its element.
+
+    For an export marimo writes such a cell as its data's ``_repr_html_``,
+    or the ``str`` of a list, without the table's label. The element, which
+    a table in a layout or a tab is written as anyway, has both.
+    """
+    from marimo._plugins.ui._impl.table import table
+
+    table._mime_ = lambda self: ("text/html", self.text)
 
 
 def _serialize_states(session_view) -> dict:
@@ -153,16 +177,15 @@ async def _run(path: Path, sort_mode: str) -> tuple[str, dict[str, str], dict, b
             )
         )
 
-    _keep_formulas_tagged(session_view)
-    ipynb = _drop_stopped_errors(
-        Exporter().export_as_ipynb(
-            IPYNBExportRequest(
-                app=file_manager.app,
-                options=IPYNBExportOptions(sort_mode=sort_mode),  # type: ignore[arg-type]
-                session_view=session_view,
-            )
+    _hide_marimo_tags(session_view)
+    exported = Exporter().export_as_ipynb(
+        IPYNBExportRequest(
+            app=file_manager.app,
+            options=IPYNBExportOptions(sort_mode=sort_mode),  # type: ignore[arg-type]
+            session_view=session_view,
         )
     )
+    ipynb = _drop_stopped_errors(_restore_marimo_tags(exported))
 
     models: dict[str, str] = {}
     for notification in session_view.get_model_notifications():
@@ -203,6 +226,11 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.states).write_text(_states_json(states), encoding="utf-8")
     return 1 if did_error else 0
 
+
+if __name__ == "__mp_main__":
+    # The kernel's process. marimo starts it with multiprocessing's spawn, which
+    # imports this script there under this name before the notebook runs.
+    _keep_table_elements()
 
 if __name__ == "__main__":
     sys.exit(main())

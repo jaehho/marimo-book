@@ -29,9 +29,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Formulas inside layouts, labels, callouts and tabs are typeset.** A formula
   in an HTML output, such as `mo.md` inside `mo.vstack` or a table's label,
-  showed as its source (`$x$` or `||(x||)`). A layout interpolated into the
-  text of an `mo.md` still shows it. Cached pages re-render once; run
+  showed as its source (`$x$` or `||(x||)`). Cached pages re-render once; run
   `marimo-book render` for committed `_rendered/` bodies.
+- **Callouts, accordions and tables render wherever in an output they sit.** A
+  callout inside a stack, a tab or an accordion, any of marimo's elements in
+  the text of an `mo.md(f"…")`, and the HTML of a MIME bundle that holds one
+  drew nothing; an accordion lost its labels, and a callout its `title`. An
+  accordion is now a collapsible block per item.
+- **`mo.stat` renders**, where the page left it out.
+- **A cell that is a lone `mo.ui.table` shows its label and marimo's columns.**
+  It showed the data's own HTML, or the Python source of a list, and no label.
+  An `mo.md` in a table's cell is rendered too.
+- **A lone control no longer shows its HTML source.** `mo.ui.range_slider`,
+  `mo.ui.date` and others that marimo-book did not list by name did.
 - **A callout keeps a `<` in its text, and one that holds a table renders.**
   The callout's body was unescaped twice, so `$a<b$` opened a tag, and a body
   with a widget showed as a JSON string.

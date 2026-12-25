@@ -25,6 +25,8 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any, NamedTuple
 
+from .mime_outputs import render_markdown
+
 # The column marimo adds for row selection; its frontend never shows it
 # (``INDEX_COLUMN_NAME`` there).
 ROW_ID_COLUMN = "_marimo_row_id"
@@ -206,8 +208,10 @@ def _format_number(value: int | float, min_digits: int | None) -> str:
 def _format_mime_cell(mimetype: Any, data: Any) -> str:
     if not isinstance(data, str):
         return html.escape(json.dumps(data))
-    if mimetype in ("text/html", "text/markdown"):
+    if mimetype == "text/html":
         return data
+    if mimetype == "text/markdown":
+        return render_markdown(data)
     if isinstance(mimetype, str) and mimetype.startswith("image/"):
         return f'<img src="{html.escape(data)}" alt="">'
     return html.escape(data)
