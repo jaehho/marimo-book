@@ -3,21 +3,24 @@
 from __future__ import annotations
 
 import base64
+import html
 import io
 import json
 import re
 import shutil
 from pathlib import Path
 
+import pytest
 from PIL import Image, ImageDraw
 
 from marimo_book.config import Book
-from marimo_book.preprocessor import Preprocessor, _transient_image_store
+from marimo_book.preprocessor import Preprocessor, _prune_page_assets, _transient_image_store
 from marimo_book.rendered_store import RenderedStore
 from marimo_book.transforms.images import (
     IMAGE_URL_PREFIX,
     ImageOptions,
     ImageStore,
+    OptimizedImage,
     externalize_images,
     image_rel_url,
     localize_asset_urls,
@@ -26,6 +29,7 @@ from marimo_book.transforms.images import (
     referenced_image_names,
     stage_referenced_images,
 )
+from marimo_book.transforms.widget_state import BUFFER_URL_PREFIX, BufferStore, buffer_rel_url
 
 
 def _png(width: int = 400, height: int = 200, alpha: bool = False) -> bytes:
@@ -155,6 +159,48 @@ def test_externalize_leaves_tiny_images_inline_and_svg_as_files(tmp_path: Path) 
     assert name.endswith(".svg") and store.path(name).read_bytes() == svg
 
 
+def test_externalize_moves_movies_to_files_with_their_bytes_unchanged(tmp_path: Path) -> None:
+    store = ImageStore(tmp_path / "img")
+    webm, mp4 = b"\x1a\x45\xdf\xa3" + b"w" * 6000, b"\0\0\0\x18ftyp" + b"m" * 6000
+    state = html.escape(json.dumps({"pictures": [_uri(webm, "video/webm")]}), quote=True)
+    page = (
+        f'<div class="marimo-book-anywidget" data-initial-value="{state}"></div>\n'
+        f"<video src='{_uri(mp4, 'video/mp4')}' controls></video>\n"
+        f"```python\n{_uri(webm, 'video/webm')}\n```"
+    )
+    out = externalize_images(page, store, OPTS)
+    assert out.count("data:video/") == 1  # the source on display stays as written
+    names = {Path(name).suffix: name for name in referenced_image_names(out)}
+    assert store.path(names[".webm"]).read_bytes() == webm
+    assert store.path(names[".mp4"]).read_bytes() == mp4
+    assert f"<video loading='lazy' src='{image_rel_url(names['.mp4'])}' controls>" in out
+    localized = localize_asset_urls(out, Path("part/sub/Chapter.md"))
+    value = html.unescape(re.search(r'data-initial-value="([^"]*)"', localized).group(1))
+    assert json.loads(value) == {"pictures": [f"../../../{image_rel_url(names['.webm'])}"]}
+    assert externalize_images(page, store, OPTS) == out
+    assert not stage_referenced_images(out, tmp_path / "docs", [store])
+    store.prune(set())
+    assert not list(store.root.iterdir())
+
+
+@pytest.mark.parametrize(
+    ("tag", "lazy"),
+    [
+        ('<video controls><source src="{}" type="video/webm"></video>', '<video loading="lazy" '),
+        ("<video src={} controls></video>", "<video loading=lazy "),
+        (r'{{"1": "<video src=\"{}\"></video>"}}', r'"<video loading=\"lazy\" '),
+        ('<video loading="eager" src="{}"></video>', '<video loading="eager" '),
+    ],
+)
+def test_a_movie_in_the_page_loads_as_the_reader_reaches_it(
+    tmp_path: Path, tag: str, lazy: str
+) -> None:
+    page = tag.format(_uri(b"w" * 6000, "video/webm"))
+    out = externalize_images(page, ImageStore(tmp_path), OPTS)
+    assert referenced_image_names(out)
+    assert lazy in out and out.count("loading=") == 1
+
+
 def test_externalize_disabled_is_a_no_op(tmp_path: Path) -> None:
     html = f'<img src="{_uri(_png())}">'
     assert externalize_images(html, ImageStore(tmp_path), ImageOptions(enabled=False)) == html
@@ -262,6 +308,61 @@ def test_build_externalizes_images_and_replays_on_cache_hit(tmp_path: Path) -> N
     assert staged.exists()
 
 
+def test_build_drops_the_images_no_page_shows_any_more(tmp_path: Path) -> None:
+    book = _book_with_image_notebook(tmp_path, _png(600, 300))
+    figs = tmp_path / "content" / "figs.py"
+    other = tmp_path / "content" / "other.py"
+    shutil.copy(figs, other)
+    payload = book.model_dump(mode="json")
+    payload["toc"].append({"file": "content/other.py"})
+    book = Book.model_validate(payload)
+    out_dir = tmp_path / "_site_src"
+    staged = out_dir / "docs" / IMAGE_URL_PREFIX
+
+    def build() -> set[str]:
+        report = Preprocessor(book, book_dir=tmp_path).build(out_dir=out_dir)
+        assert not report.errors, report.errors
+        return {path.name for path in staged.iterdir()}
+
+    (first,) = build()
+    old, new = (base64.b64encode(_png(600, h)).decode() for h in (300, 310))
+    figs.write_text(figs.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    both = build()  # other.py is replayed from the cache and still shows the first
+    assert first in both and len(both) == 2
+    other.write_text(other.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    assert build() == both - {first}
+
+
+def test_prune_keeps_what_a_page_left_from_an_earlier_build_references(tmp_path: Path) -> None:
+    images = ImageStore(tmp_path / IMAGE_URL_PREFIX)
+    buffers = BufferStore(tmp_path / BUFFER_URL_PREFIX)
+    shown, dropped = (images.put(c * 64, OptimizedImage(b"x", "webm", None, None)) for c in "ab")
+    kept, unused = buffers.put(b"kept"), buffers.put(b"unused")
+    page = tmp_path / "part" / "left.md"
+    page.parent.mkdir()
+    page.write_text(f"../{image_rel_url(shown)} {buffer_rel_url(kept)}", encoding="utf-8")
+    _prune_page_assets(tmp_path)
+    assert images.has(shown) and not images.has(dropped)
+    assert buffers.has(kept) and not buffers.has(unused)
+
+
+def test_prune_keeps_files_the_stores_did_not_name(tmp_path: Path) -> None:
+    own = [tmp_path / IMAGE_URL_PREFIX / "own.png", tmp_path / BUFFER_URL_PREFIX / "own.bin"]
+    for path in own:
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"put here by a script")
+    _prune_page_assets(tmp_path)
+    assert all(path.exists() for path in own)
+
+
+def test_prune_passes_over_a_folder_named_like_a_page(tmp_path: Path) -> None:
+    images = ImageStore(tmp_path / IMAGE_URL_PREFIX)
+    dropped = images.put("a" * 64, OptimizedImage(b"x", "webm", None, None))
+    (tmp_path / "folder.md").mkdir()
+    _prune_page_assets(tmp_path)
+    assert not images.has(dropped)
+
+
 def test_rendered_store_commits_images_and_tracks_them(tmp_path: Path) -> None:
     transient = ImageStore(tmp_path / "transient")
     name = transient.put("c" * 64, optimize_image(_png(), "png", OPTS))
@@ -312,12 +413,10 @@ def test_externalize_never_resizes_images_inside_iframe_srcdoc(tmp_path: Path) -
     """nilearn's brainsprite (view_img) slices its sprite mosaic by fixed
     pixel geometry inside an <iframe srcdoc>; a resized sprite renders
     garbled. Compress + externalize, but keep the dimensions."""
-    import html as _html
-
     store = ImageStore(tmp_path / "img")
     wide = _png(3000, 600)
     inner = f'<html><body><img id="sprite" src="{_uri(wide)}"></body></html>'
-    page = f'<p>before</p><iframe srcdoc="{_html.escape(inner, quote=True)}"></iframe><img src="{_uri(wide)}">'
+    page = f'<p>before</p><iframe srcdoc="{html.escape(inner, quote=True)}"></iframe><img src="{_uri(wide)}">'
     out = externalize_images(page, store, ImageOptions(max_width=1600))
     names = referenced_image_names(out)
     assert len(names) == 2  # same payload, two policies → two files
@@ -328,6 +427,6 @@ def test_externalize_never_resizes_images_inside_iframe_srcdoc(tmp_path: Path) -
     assert sorted(sizes.values()) == [(1600, 320), (3000, 600)]
     # The full-size one is the srcdoc's, the resized one the page's own <img>.
     srcdoc = re.search(r'srcdoc="([^"]*)"', out).group(1)
-    (in_srcdoc,) = referenced_image_names(_html.unescape(srcdoc))
+    (in_srcdoc,) = referenced_image_names(html.unescape(srcdoc))
     assert sizes[in_srcdoc] == (3000, 600)
     assert "data:image" not in out

@@ -57,6 +57,7 @@ from .shell import _nav_from_toc, emit_mkdocs_yml
 from .transforms.author_line import strip_author_line
 from .transforms.citations import _CITE_RE, apply_citations, load_bibliography
 from .transforms.images import (
+    IMAGE_URL_PREFIX,
     ImageOptions,
     ImageStore,
     externalize_images,
@@ -87,6 +88,7 @@ from .transforms.precompute import (
 )
 from .transforms.wasm import render_wasm_page
 from .transforms.widget_state import (
+    BUFFER_URL_PREFIX,
     BufferStore,
     referenced_buffer_hashes,
     stage_referenced_buffers,
@@ -486,7 +488,9 @@ def _book_signature(book: Book, *, book_dir: Path | None = None) -> str:
 # bodies rendered before leave them out or show their source.
 # "14": HTML that an mo.md writes about stays text, and a long table without
 # pages scrolls in a box; bodies rendered before may run a script in that HTML.
-_RENDER_OUTPUT_VERSION = "14"
+# "15": inline movies are externalized to assets/img/ like images; bodies
+# rendered before carry them as base64 data: URIs.
+_RENDER_OUTPUT_VERSION = "15"
 
 
 def _pyodide_version() -> str | None:
@@ -1057,6 +1061,7 @@ class Preprocessor:
             report.pages += 1
 
         self._stage_blog(docs_dir, report)
+        _prune_page_assets(docs_dir)
         if self.book.blog.enabled:
             nav.append({self.book.blog.title: f"{self.book.blog.dir}/index.md"})
 
@@ -1823,6 +1828,28 @@ def _stage_page_assets(body: str, docs_dir: Path, book_dir: Path, label: str) ->
             f"{label}: images missing from the build cache "
             f"({', '.join(n[:12] for n in missing_images)}); re-run with --rebuild"
         )
+
+
+def _prune_page_assets(docs_dir: Path) -> None:
+    """Delete the staged buffers and images that no page under ``docs/`` references.
+
+    The staged pages are the ones that will be published, whether this build
+    rendered them, replayed them from a cache, or left them from an earlier
+    build, so what they reference is read from the pages themselves.
+    """
+    keep_buffers: set[str] = set()
+    keep_images: set[str] = set()
+    try:
+        for page in docs_dir.rglob("*.md"):
+            if not page.is_file():
+                continue
+            text = page.read_text(encoding="utf-8", errors="replace")
+            keep_buffers |= referenced_buffer_hashes(text)
+            keep_images |= referenced_image_names(text)
+    except OSError:
+        return  # an unread page's assets would be deleted; the next build retries
+    BufferStore(docs_dir / BUFFER_URL_PREFIX).prune(keep_buffers)
+    ImageStore(docs_dir / IMAGE_URL_PREFIX).prune(keep_images)
 
 
 def _render_marimo(

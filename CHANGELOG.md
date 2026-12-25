@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that folder named in `book.yml`, the book resolves the path from it too and
   writes the page link relative to the page, so one link works in
   `marimo edit <folder>` and on the site.
+- **Inline movies become files, as images do.** A WebM or MP4 movie in a
+  `data:` URI, from `mo.video` or in an anywidget's state, moves to
+  `assets/img/<sha256>.<ext>` with its bytes unchanged, so a page no longer
+  carries it. A widget script that tells a movie by its `data:video/` prefix
+  must accept a path that ends in `.webm` or `.mp4` too. `images.enabled:
+  false` keeps movies inline. Cached pages re-render once; run
+  `marimo-book render` for committed `_rendered/` bodies.
 
 ### Fixed
 
@@ -54,6 +61,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A callout keeps a `<` in its text, and one that holds a table renders.**
   The callout's body was unescaped twice, so `$a<b$` opened a tag, and a body
   with a widget showed as a JSON string.
+- **A replaced figure or widget buffer leaves the site.** `assets/img/` and
+  `assets/anywidget/` kept the files of earlier builds until `build --clean`.
+  A build now deletes those that no staged page references.
+- **`serve` runs one rebuild at a time.** Two saves a moment apart could run
+  two builds at once on the same staged tree. Saves made during a build now
+  lead to one build after it.
 - **A cell skipped by `mo.stop` is not a cell error.** marimo's ipynb export
   writes a cell whose ancestor called `mo.stop` as an `ancestor-stopped`
   error, so the page showed a traceback for it and `--strict` failed the

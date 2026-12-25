@@ -1,4 +1,4 @@
-"""Externalize and compress inline images at build time.
+"""Externalize inline images and movies at build time, compressing the images.
 
 Every rendered image reaches the page as a ``data:`` URI: matplotlib output
 via marimo's ``image/png`` MIME bundle, ``mo.image(path)`` (marimo embeds the
@@ -8,12 +8,15 @@ top of the bytes, nothing is de-duplicated (a figure shown twice is embedded
 twice), nothing is cached between pages, and a 20-inch figure rendered at
 200 dpi is 4000 px wide on a 900 px column.
 
+A WebM or MP4 movie arrives the same way (``mo.video``, or a data URI in an
+anywidget's state) and is larger still.
+
 This transform:
 
-1. decodes each inline image once per unique payload,
+1. decodes each inline image or movie once per unique payload,
 2. re-encodes raster images to WebP (lossy by default; alpha preserved),
-   downscaling anything wider than ``Images.max_width`` — SVG and GIF pass
-   through unchanged (vector / animation),
+   downscaling anything wider than ``Images.max_width`` — SVG, GIF and movies
+   pass through unchanged (vector / animation),
 3. writes the result once to a content-addressed store
    (``assets/img/<sha256>.<ext>``) and points the page at it, with
    ``loading="lazy"``, ``decoding="async"`` and intrinsic ``width``/``height``
@@ -26,6 +29,10 @@ Stores and staging mirror the anywidget buffer pipeline in
 page references into ``docs/assets/img/`` at finalize time. Bodies keep the
 site-root-relative form ``assets/img/…``; :func:`localize_asset_urls` turns it
 into the right ``../`` chain for the page's depth when the page is written.
+
+A widget that draws a picture from its state finds a page-relative path where
+the notebook's kernel sends it a data URI, so its script tells a movie from an
+image by the path's extension.
 """
 
 from __future__ import annotations
@@ -41,16 +48,27 @@ from pathlib import Path
 
 IMAGE_URL_PREFIX = "assets/img/"
 _IMAGE_EXTS = ("webp", "png", "jpg", "gif", "svg")
+_MOVIE_EXTS = ("webm", "mp4")
+_STORED_EXTS = _IMAGE_EXTS + _MOVIE_EXTS
 
-_IMAGE_REF_RE = re.compile(
-    re.escape(IMAGE_URL_PREFIX) + r"([0-9a-f]{64}\.(?:" + "|".join(_IMAGE_EXTS) + "))"
-)
+_STORED_NAME_RE = re.compile(r"[0-9a-f]{64}\.(?:" + "|".join(_STORED_EXTS) + ")")
+_IMAGE_REF_RE = re.compile(re.escape(IMAGE_URL_PREFIX) + f"({_STORED_NAME_RE.pattern})")
 # A data URI anywhere in the page (attribute, escaped JSON, CSS url()).
-_DATA_URI_RE = re.compile(r"data:image/(png|jpeg|jpg|gif|svg\+xml);base64,([A-Za-z0-9+/=]+)")
+_DATA_URI_RE = re.compile(
+    r"data:(?:image|video)/(png|jpeg|jpg|gif|svg\+xml|webm|mp4);base64,([A-Za-z0-9+/=]+)"
+)
 # An <img> tag whose src is a data URI; group 1 is everything before the
 # URI, group 4 everything after it (attributes, self-close, >).
 _IMG_TAG_RE = re.compile(
     r"(<img\b[^>]*?\bsrc=\")data:image/(png|jpeg|jpg|gif|svg\+xml);base64,([A-Za-z0-9+/=]+)(\"[^>]*>)",
+    re.IGNORECASE,
+)
+# A <video> tag whose movie, its own or its first <source>'s, is a file; group 2
+# is the quote around that src, if any. ``loading`` is written in the same
+# quote, since the tag may sit in a JSON string.
+_VIDEO_TAG_RE = re.compile(
+    r"(<video\b)(?![^>]*\bloading=)"
+    r"(?=[^>]*(?:>\s*<source\b[^>]*)?\bsrc=(\\?[\"']|)" + re.escape(IMAGE_URL_PREFIX) + ")",
     re.IGNORECASE,
 )
 # Only prefix references that are not already relative (``../assets``) or
@@ -62,7 +80,15 @@ _FENCE_RE = re.compile(r"(```[\s\S]*?```)")
 # double quote can occur inside it).
 _SRCDOC_RE = re.compile(r"(srcdoc=\"[^\"]*\")")
 
-_MIME_EXT = {"png": "png", "jpeg": "jpg", "jpg": "jpg", "gif": "gif", "svg+xml": "svg"}
+_MIME_EXT = {
+    "png": "png",
+    "jpeg": "jpg",
+    "jpg": "jpg",
+    "gif": "gif",
+    "svg+xml": "svg",
+    "webm": "webm",
+    "mp4": "mp4",
+}
 
 
 @dataclass(frozen=True)
@@ -95,7 +121,7 @@ def optimize_image(data: bytes, mime: str, options: ImageOptions) -> OptimizedIm
     """Re-encode one image per ``options``. Never raises: on any decode or
     encode failure the original bytes pass through with their own extension."""
     ext = _MIME_EXT.get(mime, "png")
-    if ext in ("svg", "gif") or options.format == "original":
+    if ext in ("svg", "gif", *_MOVIE_EXTS) or options.format == "original":
         return OptimizedImage(data, ext, None, None)
     try:
         from PIL import Image
@@ -151,7 +177,7 @@ class ImageStore:
 
     def find(self, stem: str) -> str | None:
         """The stored file name for a source hash, if any extension exists."""
-        for ext in _IMAGE_EXTS:
+        for ext in _STORED_EXTS:
             if (self.root / f"{stem}.{ext}").is_file():
                 return f"{stem}.{ext}"
         return None
@@ -182,11 +208,12 @@ class ImageStore:
         return True
 
     def prune(self, keep: set[str]) -> None:
+        """Delete every stored file whose name is not in ``keep`` (best effort)."""
         if not self.root.exists():
             return
         try:
             for f in self.root.iterdir():
-                if f.is_file() and f.name not in keep and f.suffix.lstrip(".") in _IMAGE_EXTS:
+                if f.is_file() and f.name not in keep and _STORED_NAME_RE.fullmatch(f.name):
                     f.unlink(missing_ok=True)
         except OSError:
             pass
@@ -211,13 +238,15 @@ def image_rel_url(name: str) -> str:
 
 
 def externalize_images(html: str, store: ImageStore, options: ImageOptions) -> str:
-    """Replace inline ``data:image/*`` URIs in ``html`` with store references.
+    """Replace the image and movie ``data:`` URIs in ``html`` with store references.
 
     ``<img>`` tags get ``loading="lazy"``/``decoding="async"`` and intrinsic
-    dimensions; bare URIs elsewhere (escaped JSON in precompute tables or
-    marimo's islands payload, CSS) are swapped in place.
+    dimensions. A ``<video>`` tag whose ``src`` or first ``<source>`` became a
+    file gets ``loading="lazy"``. Bare URIs elsewhere (escaped JSON in a
+    widget's state, precompute tables or marimo's islands payload, CSS) are
+    swapped in place.
     """
-    if not options.enabled or "data:image/" not in html:
+    if not options.enabled or not _DATA_URI_RE.search(html):
         return html
     # Rendered bodies are Markdown: a data URI inside a ```fenced``` block is
     # the notebook's *source* on display, not an image — leave it verbatim.
@@ -291,7 +320,8 @@ def externalize_images(html: str, store: ImageStore, options: ImageOptions) -> s
             return m.group(0)
         return image_rel_url(res[0])
 
-    return _DATA_URI_RE.sub(bare, html)
+    html = _DATA_URI_RE.sub(bare, html)
+    return _VIDEO_TAG_RE.sub(r"\1 loading=\2lazy\2", html)
 
 
 def referenced_image_names(body: str) -> set[str]:

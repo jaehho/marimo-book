@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -9,7 +10,8 @@ from unittest.mock import MagicMock
 import pytest
 import yaml
 
-from marimo_book.watcher import RebuildHandler
+from marimo_book.preprocessor import BuildReport, Preprocessor
+from marimo_book.watcher import RebuildHandler, start_watcher
 
 
 @pytest.fixture
@@ -200,3 +202,47 @@ def test_handler_reports_validation_error_on_bad_book_yml(book_tree: Path) -> No
     assert len(captured) == 1
     assert not captured[0].ok
     assert any("book.yml" in e for e in captured[0].errors)
+
+
+def test_saves_during_a_build_lead_to_one_build_after_it(
+    book_tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A build deletes the staged files its own pages do not reference, so one
+    that overlaps another would delete the other's new files."""
+    page = book_tree / "content" / "intro.md"
+    started, release = threading.Semaphore(0), threading.Semaphore(0)
+    running, seen, overlapped = [], [], []
+
+    def build(self, *, out_dir):  # noqa: ANN001
+        running.append(1)
+        overlapped.append(len(running) > 1)
+        seen.append(page.read_text())
+        started.release()
+        release.acquire(timeout=10)
+        running.pop()
+        return BuildReport()
+
+    monkeypatch.setattr(Preprocessor, "build", build)
+    observer, handler = start_watcher(
+        book_file=book_tree / "book.yml", book_dir=book_tree, site_src=book_tree / "_site_src"
+    )
+    handler.debounce = 0.05
+    try:
+        page.write_text("first")
+        assert started.acquire(timeout=10)
+        for text in ("second", "third"):
+            page.write_text(text)
+            time.sleep(0.3)  # past the debounce, so each save asks for a build
+        assert seen == ["first"]
+        release.release()
+        assert started.acquire(timeout=10)
+        # The observer stops while a build runs, as `serve` stops it on Ctrl-C.
+        observer.stop()
+        observer.join(timeout=5)
+        assert not observer.is_alive()
+    finally:
+        release.release(10)
+        observer.stop()
+    time.sleep(0.3)
+    assert seen == ["first", "third"]
+    assert not any(overlapped)
