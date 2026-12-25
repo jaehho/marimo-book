@@ -405,6 +405,7 @@ def _rewrap_table(node: Tag, soup: BeautifulSoup) -> None:
         total_rows=_decode_attr_json(node.get("data-total-rows")),
         banner_text=_decode_attr_text(node.get("data-banner-text")),
         lazy=_decode_attr_json(node.get("data-lazy")) is True,
+        paginated=_decode_attr_json(node.get("data-pagination")) is not False,
     )
     _replace_with_fragment(node, soup, table_html)
 

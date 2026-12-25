@@ -104,6 +104,11 @@ def test_no_element_shows_as_source_or_draws_nothing(page: BeautifulSoup) -> Non
     assert left <= {"marimo-range-slider"}
 
 
+def test_only_a_long_table_without_pages_scrolls(page: BeautifulSoup) -> None:
+    scrolling = page.select(".marimo-book-table-scrolls")
+    assert [len(table.select("tbody tr")) for table in scrolling] == [150]
+
+
 def test_an_element_beside_a_large_video_keeps_it() -> None:
     # lxml drops an attribute over 10 MB unless told not to.
     video = f"<video src='data:video/mp4;base64,{'A' * 10_100_000}'></video>"

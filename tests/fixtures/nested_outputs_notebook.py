@@ -106,5 +106,11 @@ def _(mo):
     return
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.ui.table([{"n": n} for n in range(150)], pagination=False, label="All the rows")
+    return
+
+
 if __name__ == "__main__":
     app.run()

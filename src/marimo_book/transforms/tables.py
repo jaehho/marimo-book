@@ -33,6 +33,9 @@ ROW_ID_COLUMN = "_marimo_row_id"
 NUMERIC_TYPES = frozenset({"number", "integer"})
 # How marimo's frontend writes the special floats its kernel sends as strings.
 NUMERIC_STRING_SPECIALS = {"NaN": "NaN", "Infinity": "inf", "-Infinity": "-inf"}
+# A table without pages that has more rows than this scrolls in marimo's
+# frontend (``MIN_ROWS_TO_VIRTUALIZE`` there).
+MAX_ROWS_WITHOUT_SCROLLING = 100
 # Rows marimo's frontend samples to infer the columns of a table without field types.
 INFERENCE_SAMPLE_SIZE = 10
 
@@ -113,14 +116,18 @@ def render_table(
     total_rows: int | str | None,
     banner_text: str | None,
     lazy: bool,
+    paginated: bool = True,
 ) -> str:
     """Render a table's inlined rows as HTML under its label.
 
     ``total_rows`` is the table's row count as marimo reports it (an int, or
     ``"too_many"`` for a lazy table); ``banner_text`` is marimo's note on
-    clamped columns.
+    clamped columns. A long table that is not ``paginated`` holds every row,
+    and scrolls in a box as marimo's does.
     """
-    parts = ['<div class="marimo-book-table">']
+    scrolls = not paginated and len(rows) > MAX_ROWS_WITHOUT_SCROLLING
+    scroll_class = " marimo-book-table-scrolls" if scrolls else ""
+    parts = [f'<div class="marimo-book-table{scroll_class}">']
     if label_html:
         parts.append(f'<div class="marimo-book-label">{label_html}</div>')
     if columns:

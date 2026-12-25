@@ -554,6 +554,22 @@
   padding: 0.35rem 0.7rem;
 }
 
+/* A long table without pages scrolls under its header, 15 rows or so at a
+ * time, as marimo's does. Material's script wraps the table in the box, and
+ * the header sticks to it only if the table itself clips nothing. */
+.md-typeset .marimo-book-table-scrolls .md-typeset__scrollwrap {
+  max-height: 30rem;
+  overflow: auto;
+}
+.md-typeset .marimo-book-table-scrolls .md-typeset__table table {
+  overflow: visible;
+}
+.md-typeset .marimo-book-table-scrolls thead th {
+  position: sticky;
+  top: 0;
+  background-color: var(--md-default-bg-color);
+}
+
 /* A statistic (transforms/stats.py), laid out as marimo's own. */
 .marimo-book-stat {
   display: grid;
