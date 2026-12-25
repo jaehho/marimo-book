@@ -27,6 +27,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Formulas inside layouts, labels, callouts and tabs are typeset.** A formula
+  in an HTML output, such as `mo.md` inside `mo.vstack` or a table's label,
+  showed as its source (`$x$` or `||(x||)`). Cached pages re-render once; run
+  `marimo-book render` for committed `_rendered/` bodies.
+- **Callouts, accordions and tables render wherever in an output they sit.** A
+  callout inside a stack, a tab or an accordion, any of marimo's elements in
+  the text of an `mo.md(f"…")`, and the HTML of a MIME bundle that holds one
+  drew nothing; an accordion lost its labels, and a callout its `title`. An
+  accordion is now a collapsible block per item.
+- **`mo.stat` renders**, where the page left it out.
+- **A cell that is a lone `mo.ui.table` shows its label and marimo's columns.**
+  It showed the data's own HTML, or the Python source of a list, and no label.
+  An `mo.md` in a table's cell is rendered too.
+- **HTML that a text writes about stays text.** An `mo.md` in a list or a
+  table's cell that began with an escaped tag (`&lt;b&gt; is a tag`) became
+  live HTML, a `<script>` included. One that begins with a real tag has its
+  Markdown rendered.
+- **A long `mo.ui.table(…, pagination=False)` scrolls in a box**, as marimo's
+  does over 100 rows, instead of filling the page.
+- **An output with an attribute over 10 MB keeps it.** A large inline video or
+  image next to one of marimo's elements was dropped. This needs
+  beautifulsoup4 4.14.3 or later.
+- **A lone control no longer shows its HTML source.** `mo.ui.range_slider`,
+  `mo.ui.date` and others that marimo-book did not list by name did.
+- **A callout keeps a `<` in its text, and one that holds a table renders.**
+  The callout's body was unescaped twice, so `$a<b$` opened a tag, and a body
+  with a widget showed as a JSON string.
 - **A cell skipped by `mo.stop` is not a cell error.** marimo's ipynb export
   writes a cell whose ancestor called `mo.stop` as an `ancestor-stopped`
   error, so the page showed a traceback for it and `--strict` failed the

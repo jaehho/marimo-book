@@ -215,13 +215,19 @@ def test_text_markdown_html_payload_passes_through_as_html() -> None:
     assert "<pre" not in out
 
 
-def test_text_markdown_escaped_html_payload_is_unescaped() -> None:
+def test_text_markdown_that_writes_about_html_stays_text() -> None:
     from marimo_book.transforms.mime_outputs import render_mime_fragment
 
-    out = render_mime_fragment(
-        "text/markdown", "&lt;span class=&quot;markdown&quot;&gt;hi&lt;/span&gt;"
-    )
-    assert out == '<span class="markdown">hi</span>'
+    out = render_mime_fragment("text/markdown", "&lt;script&gt;run()&lt;/script&gt; is a **tag**")
+    assert "<script" not in out
+    assert "&lt;script&gt;" in out and "<strong>tag</strong>" in out
+
+
+def test_text_markdown_source_may_start_with_a_tag() -> None:
+    from marimo_book.transforms.mime_outputs import render_mime_fragment
+
+    out = render_mime_fragment("text/markdown", "<b>a</b> **c**")
+    assert out == "<p><b>a</b> <strong>c</strong></p>"
 
 
 def test_text_markdown_source_renders_to_html() -> None:

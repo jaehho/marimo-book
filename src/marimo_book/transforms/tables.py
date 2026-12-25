@@ -25,12 +25,17 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any, NamedTuple
 
+from .mime_outputs import render_markdown
+
 # The column marimo adds for row selection; its frontend never shows it
 # (``INDEX_COLUMN_NAME`` there).
 ROW_ID_COLUMN = "_marimo_row_id"
 NUMERIC_TYPES = frozenset({"number", "integer"})
 # How marimo's frontend writes the special floats its kernel sends as strings.
 NUMERIC_STRING_SPECIALS = {"NaN": "NaN", "Infinity": "inf", "-Infinity": "-inf"}
+# A table without pages that has more rows than this scrolls in marimo's
+# frontend (``MIN_ROWS_TO_VIRTUALIZE`` there).
+MAX_ROWS_WITHOUT_SCROLLING = 100
 # Rows marimo's frontend samples to infer the columns of a table without field types.
 INFERENCE_SAMPLE_SIZE = 10
 
@@ -111,18 +116,23 @@ def render_table(
     total_rows: int | str | None,
     banner_text: str | None,
     lazy: bool,
+    paginated: bool = True,
 ) -> str:
     """Render a table's inlined rows as HTML under its label.
 
     ``total_rows`` is the table's row count as marimo reports it (an int, or
     ``"too_many"`` for a lazy table); ``banner_text`` is marimo's note on
-    clamped columns.
+    clamped columns. A long table that is not ``paginated`` holds every row,
+    and scrolls in a box as marimo's does.
     """
+    scrolls = not paginated and len(rows) > MAX_ROWS_WITHOUT_SCROLLING
     parts = ['<div class="marimo-book-table">']
     if label_html:
         parts.append(f'<div class="marimo-book-label">{label_html}</div>')
     if columns:
         digits = fraction_digits(rows, columns)
+        if scrolls:
+            parts.append('<div class="marimo-book-table-scrolls">')
         parts.append("<table><thead><tr>")
         parts += [f"<th{_align(column)}>{html.escape(column.name)}</th>" for column in columns]
         parts.append("</tr></thead><tbody>")
@@ -135,6 +145,8 @@ def render_table(
             )
             parts.append(f"<tr>{''.join(cells)}</tr>")
         parts.append("</tbody></table>")
+        if scrolls:
+            parts.append("</div>")
     rows_line = (
         "Rows show only in a running notebook"
         if lazy
@@ -206,8 +218,10 @@ def _format_number(value: int | float, min_digits: int | None) -> str:
 def _format_mime_cell(mimetype: Any, data: Any) -> str:
     if not isinstance(data, str):
         return html.escape(json.dumps(data))
-    if mimetype in ("text/html", "text/markdown"):
+    if mimetype == "text/html":
         return data
+    if mimetype == "text/markdown":
+        return render_markdown(data)
     if isinstance(mimetype, str) and mimetype.startswith("image/"):
         return f'<img src="{html.escape(data)}" alt="">'
     return html.escape(data)

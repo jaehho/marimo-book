@@ -30,18 +30,28 @@ _KIND_MAP = {
 }
 
 
+def parse_html(raw_html: str) -> BeautifulSoup:
+    """Parse an output's HTML, however long its attributes are.
+
+    lxml drops an attribute over 10 MB by default, and a video or an image
+    travels in one as a data URL.
+    """
+    return BeautifulSoup(raw_html, "lxml", huge_tree=True)
+
+
 def render_callout_html(raw_html: str) -> str | None:
     """Return Material admonition HTML for a ``<marimo-callout-output>``.
 
     Returns ``None`` if the input is not a recognizable callout output — the
     caller should then pass the raw HTML through.
     """
-    soup = BeautifulSoup(raw_html, "lxml")
+    soup = parse_html(raw_html)
     node = soup.find("marimo-callout-output")
     if node is None:
         return None
 
     kind = _decode_attr(node.get("data-kind", "info")) or "info"
+    title = _decode_attr(node.get("data-title", ""))
     body_html = _decode_attr(node.get("data-html", "")) or ""
 
     admon_type = _KIND_MAP.get(kind.lower(), "note")
@@ -51,11 +61,13 @@ def render_callout_html(raw_html: str) -> str | None:
     # markdown string (for mo.md(...)) or an arbitrary mo.Html block.
     body_inner = _strip_marimo_prose_wrapper(body_html).strip()
 
+    title_html = f'<p class="admonition-title">{html.escape(title)}</p>\n' if title else ""
+
     # Emit pymdown-extensions "blocks" admonition syntax, which survives
     # Material's search indexer and renders identically under the slate
     # theme. The block-level form is more robust than the inline ``!!!``
     # form when the body contains HTML or multiple paragraphs.
-    return f'<div class="admonition {admon_type} marimo-book-callout">\n{body_inner}\n</div>'
+    return f'<div class="admonition {admon_type} marimo-book-callout">\n{title_html}{body_inner}\n</div>'
 
 
 # --- helpers -----------------------------------------------------------------
@@ -65,16 +77,16 @@ def _decode_attr(raw: str) -> str:
     """Decode a marimo ``data-*`` attribute.
 
     The attribute is HTML-encoded *and* JSON-encoded (because the custom
-    element expects JSON-like values). We unescape entities then try
-    ``json.loads``; fall back to the raw string if that fails.
+    element expects JSON-like values). BeautifulSoup has already undone the
+    first: unescaping again would turn a ``&lt;`` of the body into a tag.
+    Fall back to the raw string if ``json.loads`` fails.
     """
     if raw is None:
         return ""
-    unescaped = html.unescape(raw)
     try:
-        value = json.loads(unescaped)
+        value = json.loads(raw)
     except (json.JSONDecodeError, ValueError):
-        value = unescaped
+        value = raw
     return value if isinstance(value, str) else str(value)
 
 

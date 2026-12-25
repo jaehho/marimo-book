@@ -245,6 +245,9 @@ and converts them into a single Markdown page with:
     | `warn` / `warning` | `warning` |
     | `danger` / `error` | `danger` / `failure` |
 
+- **Accordions** (`mo.accordion(...)`) → a collapsible block per item.
+- **Tables** (`mo.ui.table(...)`) → an HTML table of the first page of
+  rows, under the table's label.
 - **Anywidgets** (`mo.ui.anywidget(...)`) → live interactive widgets on
   the static page. See [Anywidgets](widgets.md) for the details.
 

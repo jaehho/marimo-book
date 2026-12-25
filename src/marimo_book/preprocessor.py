@@ -479,7 +479,14 @@ def _book_signature(book: Book, *, book_dir: Path | None = None) -> str:
 # marimo's elements, which draw nothing on a static page.
 # "11": a cell skipped because an ancestor called mo.stop has no output and
 # is no cell error; bodies rendered before show a traceback for it.
-_RENDER_OUTPUT_VERSION = "11"
+# "12": formulas in HTML outputs (mo.vstack, table labels, callouts, tabs) are
+# arithmatex markup; bodies rendered before show their source.
+# "13": callouts, accordions, stats and tables render wherever in an output they
+# sit, the text of an mo.md included, and a lone mo.ui.table keeps its label;
+# bodies rendered before leave them out or show their source.
+# "14": HTML that an mo.md writes about stays text, and a long table without
+# pages scrolls in a box; bodies rendered before may run a script in that HTML.
+_RENDER_OUTPUT_VERSION = "14"
 
 
 def _pyodide_version() -> str | None:

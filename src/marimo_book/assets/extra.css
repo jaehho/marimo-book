@@ -554,6 +554,62 @@
   padding: 0.35rem 0.7rem;
 }
 
+/* A long table without pages scrolls under its header, 15 rows or so at a
+ * time, as marimo's does. The header sticks to the nearest box that scrolls
+ * or clips, so neither the table nor the wrappers Material's script puts
+ * around it may do so. */
+.md-typeset .marimo-book-table-scrolls {
+  max-height: 30rem;
+  overflow: auto;
+}
+.md-typeset .marimo-book-table-scrolls .md-typeset__scrollwrap,
+.md-typeset .marimo-book-table-scrolls .md-typeset__table {
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+.md-typeset .marimo-book-table-scrolls table {
+  max-width: none;
+  overflow: visible;
+}
+.md-typeset .marimo-book-table-scrolls thead th {
+  position: sticky;
+  top: 0;
+  background-color: var(--md-default-bg-color);
+}
+
+/* A statistic (transforms/stats.py), laid out as marimo's own. */
+.marimo-book-stat {
+  display: grid;
+  grid-template-columns: max-content auto;
+  column-gap: 0.7rem;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.75rem;
+}
+.marimo-book-stat-bordered {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 4px;
+}
+.marimo-book-stat-label,
+.marimo-book-stat-caption {
+  grid-column: 1 / -1;
+  font-size: 0.7rem;
+}
+.marimo-book-stat-value {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.marimo-book-stat-caption {
+  color: var(--md-default-fg-color--light);
+}
+.marimo-book-stat-good {
+  color: #2e7d32;
+}
+.marimo-book-stat-bad {
+  color: #c62828;
+}
+
 /* Static tree for a list / dict cell output (application/json). Mirrors
  * marimo's JSON viewer: bare keys, Python-literal leaves, one row per
  * item, coloured with the code-highlight tokens so it follows the palette. */

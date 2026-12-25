@@ -97,22 +97,23 @@ _md_renderer = None
 def render_markdown(data: str) -> str:
     """Static HTML for a ``text/markdown`` payload.
 
-    marimo ships ``mo.md`` under ``text/markdown`` but the payload is the
-    *already rendered* HTML (``<span class="markdown …">``) — it picks that
-    mime so its frontend sanitises the markup rather than because the text
-    is markdown source. Treat a payload that starts with a tag as HTML and
-    pass it through verbatim (an HTML-escaped tag is unescaped first);
-    render anything else as markdown source with the same Python-Markdown
-    extension stack mkdocs uses for the page body, so genuine markdown
-    (``_repr_markdown_`` objects, ``mo.md`` exported non-interactively)
-    lands as prose instead of a ``<pre>`` of raw markup.
+    marimo ships ``mo.md`` under ``text/markdown`` but, on a WASM page, the
+    payload is the *already rendered* HTML (``<span class="markdown …">``) — it
+    picks that mime so its frontend sanitises the markup rather than because
+    the text is markdown source. Pass that HTML through verbatim; render
+    anything else as markdown source, which may well start with a tag, so
+    genuine markdown (``_repr_markdown_`` objects, ``mo.md`` exported
+    non-interactively) lands as prose instead of a ``<pre>`` of raw markup.
     """
-    global _md_renderer
     text = data.strip()
-    if text.startswith("&lt;"):
-        text = html.unescape(text)
-    if text.startswith("<"):
+    if text.startswith('<span class="markdown') and text.endswith("</span>"):
         return text
+    return convert_markdown(text)
+
+
+def convert_markdown(text: str) -> str:
+    """HTML of a Markdown text, with the extension stack mkdocs uses for a page."""
+    global _md_renderer
     if _md_renderer is None:
         import markdown as _md
 

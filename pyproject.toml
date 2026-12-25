@@ -43,7 +43,7 @@ dependencies = [
     # (transforms/citations.py). Small + pure-Python, so a base dep — same
     # friction rationale as mkdocs-autorefs below.
     "pybtex>=0.24",
-    "beautifulsoup4>=4.12",
+    "beautifulsoup4>=4.14.3",
     "lxml>=5.0",
     # Build-time image compression (transforms/images.py): WebP re-encode +
     # downscale of every inline figure. Wheels bundle libwebp.

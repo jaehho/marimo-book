@@ -12,24 +12,29 @@ Also strips stray ``<marimo-ui-element>`` / ``<marimo-slider>`` /
 that would otherwise leak through — these are interactive controls that
 require marimo's kernel and have no static meaning.
 
-On static pages, ``<marimo-table>`` becomes an HTML table of the rows marimo
-inlined (:mod:`.tables`) and ``<marimo-tabs>`` becomes Material's content
-tabs; marimo's frontend, which draws both, loads only on WASM pages.
+On static pages the elements marimo's frontend draws become HTML, wherever in
+an output they sit: ``<marimo-table>`` an HTML table of the rows marimo inlined
+(:mod:`.tables`), ``<marimo-tabs>`` Material's content tabs,
+``<marimo-callout-output>`` an admonition (:mod:`.callouts`),
+``<marimo-accordion>`` collapsible blocks and ``<marimo-stat>`` a statistic
+(:mod:`.stats`). That frontend loads only on WASM pages.
 """
 
 from __future__ import annotations
 
 import ast
 import hashlib
-import html
 import json
 import re
+from collections.abc import Callable
 from typing import Any
 
 from bs4 import BeautifulSoup
 from bs4.element import Tag
 
+from .callouts import parse_html, render_callout_html
 from .mime_outputs import render_json_output, render_mime_fragment
+from .stats import render_stat
 from .tables import render_table, table_columns
 from .widget_state import AnywidgetContext, buffer_rel_url
 
@@ -106,7 +111,7 @@ def rewrite_anywidget_html(
     if not contains_anywidget(raw_html):
         return raw_html
 
-    soup = BeautifulSoup(raw_html, "lxml")
+    soup = parse_html(raw_html)
     classes_used, literal_state = _extract_widget_state(cell_source) if cell_source else ([], {})
     defaults: dict = {}
     if widget_defaults:
@@ -115,12 +120,20 @@ def rewrite_anywidget_html(
                 defaults[k] = v
     seeded_state = {**defaults, **literal_state}
 
-    # Pass 0: <marimo-mime-renderer data-mime data-data> (a non-HTML value
-    # inside mo.vstack & co., e.g. an Altair chart) → its static rendering.
-    # First, because the fragment it inserts may itself hold elements the
+    # Pass 0: the elements that carry HTML in their attributes, e.g.
+    # <marimo-mime-renderer data-mime data-data> (a non-HTML value inside
+    # mo.vstack & co., such as an Altair chart) → their static rendering.
+    # First, because the HTML they insert may itself hold elements the
     # later passes handle.
-    for node in list(soup.find_all("marimo-mime-renderer")):
-        _rewrap_mime_renderer(node, soup)
+    carriers = {"marimo-mime-renderer": _rewrap_mime_renderer}
+    if not keep_marimo_controls:
+        carriers |= {
+            "marimo-callout-output": _rewrap_callout,
+            "marimo-accordion": _rewrap_accordion,
+            "marimo-stat": _rewrap_stat,
+            "marimo-table": _rewrap_table,
+        }
+    _rewrap_nested(soup, carriers)
 
     # Pass 1: rewrap <marimo-anywidget> → <div class="marimo-book-anywidget">.
     for node in list(soup.find_all("marimo-anywidget")):
@@ -145,10 +158,7 @@ def rewrite_anywidget_html(
         _inject_widget_drivers(soup, notebook_source)
 
     if not keep_marimo_controls:
-        # Pass 2c: <marimo-table> → HTML table, <marimo-tabs> → Material's
-        # content tabs.
-        for node in list(soup.find_all("marimo-table")):
-            _rewrap_table(node, soup)
+        # Pass 2c: <marimo-tabs> → Material's content tabs.
         for ordinal, node in enumerate(list(soup.find_all("marimo-tabs"))):
             _rewrap_tabs(node, soup, cell_source=cell_source or "", ordinal=ordinal)
 
@@ -170,6 +180,24 @@ def rewrite_anywidget_html(
 
 
 # --- helpers -----------------------------------------------------------------
+
+
+def _rewrap_nested(
+    soup: BeautifulSoup, rewraps: dict[str, Callable[[Tag, BeautifulSoup], None]]
+) -> None:
+    """Rewrap the elements named in ``rewraps``, and the ones their HTML holds.
+
+    An element's HTML sits in its attributes, so the elements inside it, as a
+    callout in a callout, only appear once it is rewrapped.
+    """
+    # Keyed by id, since bs4 compares tags by their content. The nodes are kept
+    # so that no new one gets the id of one that is gone.
+    seen: dict[int, Tag] = {}
+    while nodes := [node for node in soup.find_all(list(rewraps)) if id(node) not in seen]:
+        for node in nodes:
+            seen[id(node)] = node
+            if not node.decomposed:
+                rewraps[node.name](node, soup)
 
 
 def _rewrap_anywidget(
@@ -282,22 +310,60 @@ def _rewrap_mime_renderer(node: Tag, soup: BeautifulSoup) -> None:
     """
     mime = _decode_attr_string(node.get("data-mime"))
     data = _decode_attr_string(node.get("data-data"))
-    rendered = None
-    if mime in ("text/markdown", "text/html") and data is not None:
-        # An anywidget (or any marimo custom element) placed inside
-        # mo.vstack & co. arrives here as *escaped* markup under a text mime —
-        # the same downgrade `_render_mime_bundle` handles for top-level
-        # outputs. Unescape it so the later passes see a real
-        # <marimo-anywidget> to rewrap instead of a <pre> of angle brackets.
-        unescaped = html.unescape(data).strip()
-        if unescaped.startswith("<marimo-"):
-            rendered = unescaped
-    if rendered is None:
-        rendered = render_mime_fragment(mime, data) if mime and data is not None else None
+    rendered = render_mime_fragment(mime, data) if mime and data is not None else None
     if not rendered:
         node.decompose()
         return
     _replace_with_fragment(node, soup, rendered)
+
+
+def _rewrap_callout(node: Tag, soup: BeautifulSoup) -> None:
+    """``<marimo-callout-output data-html='…'>`` → Material's admonition."""
+    _replace_with_fragment(node, soup, render_callout_html(str(node)) or "")
+
+
+def _rewrap_accordion(node: Tag, soup: BeautifulSoup) -> None:
+    """``<marimo-accordion data-labels='[…]'>`` → a ``<details>`` per item.
+
+    The items are the element's children, in the labels' order, and
+    ``data-expanded`` lists the indices of the open ones. Every item opens and
+    closes on its own, also where marimo would close the others.
+    """
+    labels = _decode_attr_json(node.get("data-labels")) or []
+    expanded = _decode_attr_json(node.get("data-expanded")) or []
+    items = node.find_all(True, recursive=False)
+    labels += [""] * (len(items) - len(labels))
+    for index, (label_html, item) in enumerate(zip(labels, items, strict=False)):
+        details = soup.new_tag("details", attrs={"class": "marimo-book-accordion"})
+        if str(index) in expanded:
+            details["open"] = ""
+        summary = soup.new_tag("summary")
+        for child in _parse_fragment(label_html):
+            summary.append(child.extract())
+        details.append(summary)
+        details.append(item.extract())
+        node.insert_before(details)
+    node.decompose()
+
+
+def _rewrap_stat(node: Tag, soup: BeautifulSoup) -> None:
+    """``<marimo-stat data-value='…'>`` → a static statistic.
+
+    ``data-slot`` is the slot's ``Html`` object, which marimo serializes as
+    its MIME type and data.
+    """
+    slot = _decode_attr_json(node.get("data-slot"))
+    bundle = slot.get("_serialized_mime_bundle") if isinstance(slot, dict) else None
+    stat_html = render_stat(
+        _decode_attr_json(node.get("data-value")),
+        label=_decode_attr_text(node.get("data-label")),
+        caption=_decode_attr_text(node.get("data-caption")),
+        direction=_decode_attr_text(node.get("data-direction")),
+        target_direction=_decode_attr_text(node.get("data-target_direction")),
+        bordered=_decode_attr_json(node.get("data-bordered")) is True,
+        slot_html=render_mime_fragment(bundle["mimetype"], bundle["data"]) if bundle else None,
+    )
+    _replace_with_fragment(node, soup, stat_html)
 
 
 def _rewrap_table(node: Tag, soup: BeautifulSoup) -> None:
@@ -327,6 +393,7 @@ def _rewrap_table(node: Tag, soup: BeautifulSoup) -> None:
         total_rows=_decode_attr_json(node.get("data-total-rows")),
         banner_text=_decode_attr_text(node.get("data-banner-text")),
         lazy=_decode_attr_json(node.get("data-lazy")) is True,
+        paginated=_decode_attr_json(node.get("data-pagination")) is not False,
     )
     _replace_with_fragment(node, soup, table_html)
 
@@ -397,9 +464,8 @@ def _tab_set_key(labels: list[str], cell_source: str, ordinal: int) -> str:
     The ids must differ between the sets of a page and stay put across
     builds (cached bodies, precompute's per-value outputs), so the key
     hashes the cell's source and the set's labels and adds the set's place
-    in the output. A set marimo emits as a cell's own output has no
-    ``<marimo-ui-element>`` wrapper, so marimo's object id is not at hand,
-    and the element itself holds ids marimo draws at random.
+    in the output. The ids marimo writes on the element and its wrapper are
+    drawn at random on every export.
     """
     digest = hashlib.sha1("\0".join([cell_source, *labels]).encode()).hexdigest()[:10]
     return f"{digest}_{ordinal}"
@@ -414,7 +480,7 @@ def _open_tab_index(raw: str | None, tab_count: int) -> int:
 
 def _parse_fragment(fragment_html: str) -> list:
     """Parse an HTML fragment into its top-level nodes."""
-    fragment = BeautifulSoup(fragment_html, "lxml")
+    fragment = parse_html(fragment_html)
     body = fragment.find("body")
     return list(body.children) if body is not None else list(fragment.children)
 
@@ -590,7 +656,8 @@ _MOUNT_CLASSES = frozenset(
 _MATERIAL_TAB_LIMIT = 20
 
 _ANYWIDGET_SENTINEL = re.compile(
-    r"<marimo-(anywidget|ui-element|plotly|json-output|mime-renderer|table|tabs)\b",
+    r"<marimo-(anywidget|ui-element|plotly|json-output|mime-renderer|table|tabs"
+    r"|callout-output|accordion|stat)\b",
     re.IGNORECASE,
 )
 
