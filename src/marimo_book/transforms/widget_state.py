@@ -58,8 +58,9 @@ BUFFER_SUFFIX = ".bin"
 
 SIDECAR_VERSION = 1
 
+_DIGEST_RE = re.compile(r"[0-9a-f]{64}")
 _BUFFER_REF_RE = re.compile(
-    re.escape(BUFFER_URL_PREFIX) + r"([0-9a-f]{64})" + re.escape(BUFFER_SUFFIX)
+    re.escape(BUFFER_URL_PREFIX) + f"({_DIGEST_RE.pattern})" + re.escape(BUFFER_SUFFIX)
 )
 
 
@@ -177,7 +178,7 @@ class BufferStore:
             return
         try:
             for f in self.root.glob(f"*{BUFFER_SUFFIX}"):
-                if f.stem not in keep:
+                if f.stem not in keep and _DIGEST_RE.fullmatch(f.stem):
                     f.unlink(missing_ok=True)
         except OSError:
             pass

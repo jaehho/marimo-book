@@ -1834,6 +1834,8 @@ def _prune_page_assets(docs_dir: Path) -> None:
     keep_images: set[str] = set()
     try:
         for page in docs_dir.rglob("*.md"):
+            if not page.is_file():
+                continue
             text = page.read_text(encoding="utf-8", errors="replace")
             keep_buffers |= referenced_buffer_hashes(text)
             keep_images |= referenced_image_names(text)

@@ -51,9 +51,8 @@ _IMAGE_EXTS = ("webp", "png", "jpg", "gif", "svg")
 _MOVIE_EXTS = ("webm", "mp4")
 _STORED_EXTS = _IMAGE_EXTS + _MOVIE_EXTS
 
-_IMAGE_REF_RE = re.compile(
-    re.escape(IMAGE_URL_PREFIX) + r"([0-9a-f]{64}\.(?:" + "|".join(_STORED_EXTS) + "))"
-)
+_STORED_NAME_RE = re.compile(r"[0-9a-f]{64}\.(?:" + "|".join(_STORED_EXTS) + ")")
+_IMAGE_REF_RE = re.compile(re.escape(IMAGE_URL_PREFIX) + f"({_STORED_NAME_RE.pattern})")
 # A data URI anywhere in the page (attribute, escaped JSON, CSS url()).
 _DATA_URI_RE = re.compile(
     r"data:(?:image|video)/(png|jpeg|jpg|gif|svg\+xml|webm|mp4);base64,([A-Za-z0-9+/=]+)"
@@ -209,11 +208,12 @@ class ImageStore:
         return True
 
     def prune(self, keep: set[str]) -> None:
+        """Delete every stored file whose name is not in ``keep`` (best effort)."""
         if not self.root.exists():
             return
         try:
             for f in self.root.iterdir():
-                if f.is_file() and f.name not in keep and f.suffix.lstrip(".") in _STORED_EXTS:
+                if f.is_file() and f.name not in keep and _STORED_NAME_RE.fullmatch(f.name):
                     f.unlink(missing_ok=True)
         except OSError:
             pass

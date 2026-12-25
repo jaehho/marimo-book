@@ -87,6 +87,11 @@ class RebuildHandler(FileSystemEventHandler):
         self._pending = False
         self._last_event_time = 0.0
         self._timer: threading.Timer | None = None
+        # Held for a whole rebuild: a build deletes the staged assets its own
+        # pages do not reference, which would include those of a build that
+        # runs beside it. ``_lock`` is never held while waiting for this one,
+        # so events are still taken in during a build.
+        self._build_lock = threading.Lock()
 
         # Content-hash dedupe table. Marimo's ``export ipynb`` bumps the
         # source ``.py``'s mtime during every read even when the contents
@@ -175,8 +180,14 @@ class RebuildHandler(FileSystemEventHandler):
         return False
 
     def _rebuild(self) -> None:
-        with self._lock:
-            self._timer = None
+        with self._build_lock:
+            # Cleared only once the build can start, so that every save made
+            # while another build runs is covered by this one.
+            with self._lock:
+                self._timer = None
+            self._build()
+
+    def _build(self) -> None:
         try:
             book = load_book(self.book_file)
         except (ValidationError, FileNotFoundError, yaml.YAMLError, ValueError) as exc:

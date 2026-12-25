@@ -346,6 +346,23 @@ def test_prune_keeps_what_a_page_left_from_an_earlier_build_references(tmp_path:
     assert buffers.has(kept) and not buffers.has(unused)
 
 
+def test_prune_keeps_files_the_stores_did_not_name(tmp_path: Path) -> None:
+    own = [tmp_path / IMAGE_URL_PREFIX / "own.png", tmp_path / BUFFER_URL_PREFIX / "own.bin"]
+    for path in own:
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"put here by a script")
+    _prune_page_assets(tmp_path)
+    assert all(path.exists() for path in own)
+
+
+def test_prune_passes_over_a_folder_named_like_a_page(tmp_path: Path) -> None:
+    images = ImageStore(tmp_path / IMAGE_URL_PREFIX)
+    dropped = images.put("a" * 64, OptimizedImage(b"x", "webm", None, None))
+    (tmp_path / "folder.md").mkdir()
+    _prune_page_assets(tmp_path)
+    assert not images.has(dropped)
+
+
 def test_rendered_store_commits_images_and_tracks_them(tmp_path: Path) -> None:
     transient = ImageStore(tmp_path / "transient")
     name = transient.put("c" * 64, optimize_image(_png(), "png", OPTS))
