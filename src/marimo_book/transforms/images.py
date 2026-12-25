@@ -64,6 +64,12 @@ _IMG_TAG_RE = re.compile(
     r"(<img\b[^>]*?\bsrc=\")data:image/(png|jpeg|jpg|gif|svg\+xml);base64,([A-Za-z0-9+/=]+)(\"[^>]*>)",
     re.IGNORECASE,
 )
+# A <video> tag whose movie is a file; group 2 is the quote around its src.
+# ``loading`` is written in that quote, since the tag may sit in a JSON string.
+_VIDEO_TAG_RE = re.compile(
+    r"(<video\b)(?![^>]*\bloading=)(?=[^>]*\bsrc=([\"'])" + re.escape(IMAGE_URL_PREFIX) + ")",
+    re.IGNORECASE,
+)
 # Only prefix references that are not already relative (``../assets``) or
 # absolute (``/assets``).
 _LOCALIZE_RE = re.compile(r"(?<![/.])" + re.escape(IMAGE_URL_PREFIX))
@@ -233,9 +239,9 @@ def externalize_images(html: str, store: ImageStore, options: ImageOptions) -> s
     """Replace the image and movie ``data:`` URIs in ``html`` with store references.
 
     ``<img>`` tags get ``loading="lazy"``/``decoding="async"`` and intrinsic
-    dimensions; bare URIs elsewhere (a ``<video>``'s source, escaped JSON in a
-    widget's state, precompute tables or marimo's islands payload, CSS) are
-    swapped in place.
+    dimensions, and ``<video>`` tags ``loading="lazy"``; bare URIs elsewhere
+    (escaped JSON in a widget's state, precompute tables or marimo's islands
+    payload, CSS) are swapped in place.
     """
     if not options.enabled or not _DATA_URI_RE.search(html):
         return html
@@ -311,7 +317,8 @@ def externalize_images(html: str, store: ImageStore, options: ImageOptions) -> s
             return m.group(0)
         return image_rel_url(res[0])
 
-    return _DATA_URI_RE.sub(bare, html)
+    html = _DATA_URI_RE.sub(bare, html)
+    return _VIDEO_TAG_RE.sub(r"\1 loading=\2lazy\2", html)
 
 
 def referenced_image_names(body: str) -> set[str]:

@@ -162,7 +162,7 @@ def test_externalize_moves_movies_to_files_with_their_bytes_unchanged(tmp_path: 
     state = html.escape(json.dumps({"pictures": [_uri(webm, "video/webm")]}), quote=True)
     page = (
         f'<div class="marimo-book-anywidget" data-initial-value="{state}"></div>\n'
-        f'<video src="{_uri(mp4, "video/mp4")}" controls=""></video>\n'
+        f"<video src='{_uri(mp4, 'video/mp4')}' controls></video>\n"
         f"```python\n{_uri(webm, 'video/webm')}\n```"
     )
     out = externalize_images(page, store, OPTS)
@@ -170,6 +170,7 @@ def test_externalize_moves_movies_to_files_with_their_bytes_unchanged(tmp_path: 
     names = {Path(name).suffix: name for name in referenced_image_names(out)}
     assert store.path(names[".webm"]).read_bytes() == webm
     assert store.path(names[".mp4"]).read_bytes() == mp4
+    assert f"<video loading='lazy' src='{image_rel_url(names['.mp4'])}' controls>" in out
     localized = localize_asset_urls(out, Path("part/sub/Chapter.md"))
     value = html.unescape(re.search(r'data-initial-value="([^"]*)"', localized).group(1))
     assert json.loads(value) == {"pictures": [f"../../../{image_rel_url(names['.webm'])}"]}

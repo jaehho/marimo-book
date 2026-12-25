@@ -233,8 +233,9 @@ inside fenced code blocks (the notebook's displayed source) are left alone.
 
 WebM and MP4 movies inlined as `data:video/…` URIs, by `mo.video` or in an
 anywidget's state, move to files the same way with their bytes unchanged. The
-browser fetches one when an element asks for it, so a widget that makes its
-`<video>` on hover loads the movie on hover. A widget script that tells a
+browser fetches one when an element asks for it: a `<video>` in the page gets
+`loading="lazy"`, which a browser without support ignores, and a widget that
+makes its `<video>` on hover loads the movie on hover. A widget script that tells a
 movie by its `data:video/` prefix must also accept a path that ends in
 `.webm` or `.mp4`. Safari plays a movie only from a host that answers `Range`
 requests.
