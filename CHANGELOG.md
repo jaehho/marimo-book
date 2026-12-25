@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A cell that is a lone `mo.ui.table` shows its label and marimo's columns.**
   It showed the data's own HTML, or the Python source of a list, and no label.
   An `mo.md` in a table's cell is rendered too.
-- **HTML that a text writes about stays text.** An `mo.md` in a stack or a
+- **HTML that a text writes about stays text.** An `mo.md` in a list or a
   table's cell that began with an escaped tag (`&lt;b&gt; is a tag`) became
   live HTML, a `<script>` included. One that begins with a real tag has its
   Markdown rendered.
